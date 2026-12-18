@@ -1,0 +1,41 @@
+#!/bin/sh
+# Orca Team member egress: containers on the orca-egress0 bridge
+# (Docker network orca-team-egress, 172.30.250.0/24) may open connections to
+# the public Internet only. They cannot reach this host, private/LAN/tailnet
+# ranges, other containers, or receive new inbound connections.
+set -eu
+IF=orca-egress0
+NET=172.30.250.0/24
+ipt() { iptables -w "$@"; }
+remove() {
+  while ipt -C DOCKER-USER -j ORCA-EGRESS 2>/dev/null; do ipt -D DOCKER-USER -j ORCA-EGRESS; done
+  while ipt -C INPUT -i "$IF" -j ORCA-EGRESS-HOST 2>/dev/null; do ipt -D INPUT -i "$IF" -j ORCA-EGRESS-HOST; done
+  for c in ORCA-EGRESS ORCA-EGRESS-HOST; do
+    if ipt -n -L "$c" >/dev/null 2>&1; then ipt -F "$c"; ipt -X "$c"; fi
+  done
+}
+apply() {
+  remove
+  ipt -n -L DOCKER-USER >/dev/null 2>&1 || ipt -N DOCKER-USER
+  ipt -N ORCA-EGRESS
+  # No new connections into member containers (including from other containers).
+  ipt -A ORCA-EGRESS -o "$IF" -m conntrack --ctstate ESTABLISHED,RELATED -j RETURN
+  ipt -A ORCA-EGRESS -o "$IF" -j DROP
+  # Outbound from member containers: public addresses only.
+  for d in 0.0.0.0/8 10.0.0.0/8 100.64.0.0/10 127.0.0.0/8 169.254.0.0/16 172.16.0.0/12 \
+           192.0.0.0/24 192.168.0.0/16 198.18.0.0/15 224.0.0.0/4 240.0.0.0/4; do
+    ipt -A ORCA-EGRESS -i "$IF" -d "$d" -j DROP
+  done
+  ipt -A ORCA-EGRESS -i "$IF" ! -s "$NET" -j DROP
+  ipt -I DOCKER-USER 1 -j ORCA-EGRESS
+  # Nothing on the host itself (SSH, PostgreSQL, portal, Qwen, proxy, ...).
+  ipt -N ORCA-EGRESS-HOST
+  ipt -A ORCA-EGRESS-HOST -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
+  ipt -A ORCA-EGRESS-HOST -j DROP
+  ipt -I INPUT 1 -i "$IF" -j ORCA-EGRESS-HOST
+}
+case "${1:-}" in
+  apply) apply ;;
+  remove) remove ;;
+  *) echo "usage: $0 apply|remove" >&2; exit 2 ;;
+esac
