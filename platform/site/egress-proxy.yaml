@@ -37,10 +37,11 @@ rules:
   # agy's background Google identity and telemetry calls carry only the
   # placeholder token. Reaching Google, they get 401, the refresh fails and agy
   # drops its session (the company relay on 127.0.0.1:6790 then fails too).
-  # They were unreachable before this proxy existed; keep them that way.
-  - DOMAIN,oauth2.googleapis.com,REJECT
-  - DOMAIN,www.googleapis.com,REJECT
-  - DOMAIN,play.googleapis.com,REJECT
+  # They were unreachable before this proxy existed (connections time out);
+  # drop silently so agy sees the same timeout, not a refused connection.
+  - DOMAIN,oauth2.googleapis.com,REJECT-DROP
+  - DOMAIN,www.googleapis.com,REJECT-DROP
+  - DOMAIN,play.googleapis.com,REJECT-DROP
   - IP-CIDR,0.0.0.0/8,REJECT
   - IP-CIDR,10.0.0.0/8,REJECT
   - IP-CIDR,100.64.0.0/10,REJECT

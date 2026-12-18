@@ -3,3 +3,4 @@ set -eu
 python3 -IB test/member-runtime.py
 node test/bot-routing.mjs
 node --test ../lab/provider-proxy.test.mjs
+node --test ../lab/selection.test.mjs

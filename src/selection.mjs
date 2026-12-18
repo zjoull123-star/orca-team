@@ -8,7 +8,11 @@ export function subscriptionEnv(engine,subscription){
  assert(signed===true&&/^[0-9a-f]{64}$/.test(profile)&&realpathSync(home)===home)
  if(hostDefault){
     assert(home==='/home/orca'&&!config)
-    return {HOME:home}
+    // agy picks its token store from the session: file under SSH, the desktop
+    // keyring otherwise. Host refreshes run from systemd, so without this a
+    // refresh lands in the keyring and the provider proxy, which reads agy's
+    // file store, loses the account. Pin agy's own file store, as for profiles.
+    return engine==='agy'?{HOME:home,AGY_CLI_FORCE_FILE_TOKEN_STORAGE:'1'}:{HOME:home}
  }
  const directory=join(import.meta.dirname,'../state/profiles')
  const st=lstatSync(home)
