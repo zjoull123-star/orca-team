@@ -1,0 +1,44 @@
+#!/bin/bash
+set -euo pipefail
+umask 077
+root=@ROOT@
+vm="$root/vm"
+q="$vm/qemu"
+lib="$q/usr/lib/aarch64-linux-gnu"
+firmware="$q/usr/share/AAVMF"
+[[ $(hostname -s) == @HOST@ && "$EUID" == @UID@ &&
+   -O "$root" && $(stat -c %a "$root") == 700 && -r /dev/kvm && -w /dev/kvm ]]
+exec 9>"$root/.vm.lock"
+flock -n 9
+test -e "$vm/system.qcow2"
+if [[ -e "$vm/qemu.pid" || -S "$vm/qmp.sock" || -S "$vm/control.sock" ]]; then
+    printf 'VM state already exists. Use teamctl status before restarting.\n' >&2
+    exit 1
+fi
+test -z "$(ss -Hltn '( sport = :18443 or sport = :18444 )')"
+test "$(nproc)" -ge 8
+test "$(awk '/MemAvailable:/ {print int($2/1024)}' /proc/meminfo)" -ge 32768
+test "$(df --output=avail -BG "$root" | tail -1 | tr -dc '0-9')" -ge 210
+(
+    cd "$vm/in"
+    sha256sum -c --strict --status INPUTS.sha256
+)
+cmp "$root/approved.json" "$vm/in/approved.json"
+export LD_LIBRARY_PATH="$lib"
+"$q/usr/bin/qemu-system-aarch64" \
+  -L "$q/usr/share/qemu" -machine virt -accel kvm -cpu host -m 24576 -smp 8 \
+  -display none -monitor none -serial "file:$vm/guest-console.log" \
+  -netdev "user,id=local,restrict=on,ipv6=off,hostfwd=tcp:127.0.0.1:18444-10.0.2.15:18443" \
+  -device virtio-net-device,netdev=local,mac=52:54:00:4f:52:43 \
+  -drive "if=pflash,format=raw,readonly=on,file=$firmware/AAVMF_CODE.no-secboot.fd" \
+  -drive "if=pflash,format=raw,file=$vm/guest-vars.fd" \
+  -drive "if=none,id=root,format=qcow2,file=$vm/system.qcow2" -device virtio-blk-pci,drive=root \
+  -drive "if=none,id=seed,format=raw,readonly=on,file=$vm/seed.iso" -device virtio-blk-pci,drive=seed \
+  -virtfs "local,path=$vm/in,mount_tag=teamin,security_model=none,readonly=on" \
+  -virtfs "local,path=$vm/out,mount_tag=teamout,security_model=none" \
+  -device virtio-serial-device -chardev "socket,id=ctl,path=$vm/control.sock,server=on,wait=off" \
+  -device virtserialport,chardev=ctl,name=team.control \
+  -chardev "socket,id=model,path=$vm/model.sock,server=on,wait=off" -device virtserialport,chardev=model,name=team.model \
+  -chardev "socket,id=egress,path=$vm/egress.sock,server=on,wait=off" -device virtserialport,chardev=egress,name=team.egress \
+  -chardev "socket,id=signin,path=$vm/signin.sock,server=on,wait=off" -device virtserialport,chardev=signin,name=team.signin \
+  -qmp "unix:$vm/qmp.sock,server=on,wait=off" -pidfile "$vm/qemu.pid" -daemonize

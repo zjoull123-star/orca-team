@@ -1,0 +1,47 @@
+import {existsSync,readFileSync} from 'node:fs'
+export default async function transfer(x){
+ const {a,b,go,board,wa,wb,click,assert,result,get,post,delay,query,native,work}=x
+ const role=async(p,name,next)=>{
+   await go(p,board)
+   const row=p.locator('li').filter({hasText:name})
+   await row.locator('[name=role]').selectOption(next)
+   await click(row,'Save role')
+   assert.equal(x.current(p),board)
+ }
+ x.role=role
+ const [original]=await query("SELECT r.container FROM team.runtimes r WHERE space_kind='personal' AND state='ready'")
+ await role(a,'bravo','lead')
+ assert.equal(await get(b,wb),200)
+ await go(a,x.da)
+ const row=await a.locator('form[action$="/save"]').evaluate(f=>Object.fromEntries(new FormData(f)))
+ await (await import('./channel.mjs')).default(x)
+ const start=performance.now()
+ await role(b,'alice','reader')
+ await x.channel(start)
+ assert.equal(await post(a,wa+'/save',row),403)
+ assert.equal(await get(a,wa),403)
+ assert.equal(await post(a,wa+'/stage',{id:x.da.split('/').pop(),expected:x.sha('private correction'),verify:'1'}),403)
+ assert.equal(await get(a,board),200)
+ const denied=Math.round(performance.now()-start)
+ assert(denied<5000)
+ const gen=wa.split('/').pop()
+ const retired=async()=> (await query('SELECT completed_at FROM team.cleanup_jobs WHERE generation=$1',[gen]))[0]?.completed_at
+ await go(b,board)
+ await b.getByText('Edit task',{exact:true}).click()
+ const edit=b.locator('form[action$="/tasks/'+x.task+'"]')
+ await edit.locator('[name=assignee]').selectOption({label:'bravo'})
+ await click(edit,'Save task')
+ assert.equal((await query("select a.name from team.project_tasks t join team.portal_accounts a on t.assignee=a.actor"))[0].name,'bravo')
+ await role(b,'alice','revoked')
+ assert.equal(await get(a,board),404)
+ assert.equal(await get(a,wa),404)
+ assert.equal(await get(b,x.da),403)
+ assert.equal(await get(b,wb),200)
+ assert.equal((await query("SELECT r.container FROM team.runtimes r WHERE space_kind='personal' AND state='ready'"))[0].container,original.container)
+ for(let i=0;i<20&&!await retired();i++)await delay(200)
+ assert(await retired())
+ assert(existsSync(native+'/registry/'+gen+'/retired'))
+ assert.equal(readFileSync(work+'/'+x.da.split('/').pop()+'/note.txt','utf8'),'private correction')
+ assert(existsSync(x.aState+'/orca'))
+ result('N1d',{checkAfterDemotion:403,stateRetained:true,lead:'bravo',assignee:'bravo',staleWrite:403,deniedMs:denied,removed:404,retired:true,personalUnchanged:true})
+}

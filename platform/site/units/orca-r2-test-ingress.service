@@ -1,0 +1,16 @@
+[Unit]
+Description=Orca Team R2 test | GBOS origin socket
+Wants=orca-r2-test-site.service
+After=orca-r2-test-site.service
+Conflicts=orca-team-portal-edge.service
+Before=orca-team-portal-edge.service
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+RuntimeDirectory=orca-team-portal-edge
+RuntimeDirectoryMode=0700
+UMask=0177
+NoNewPrivileges=yes
+ExecStart=/usr/bin/ln -s /home/orca/.ot28-EXAMPLE0/private/gbos.sock %t/orca-team-portal-edge/portal.sock
+[Install]
+WantedBy=default.target

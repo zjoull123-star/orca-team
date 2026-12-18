@@ -1,0 +1,10 @@
+#!/bin/bash
+set -euo pipefail
+umask 077
+cd "$(dirname "$0")/.."
+[[ "$(stat -c '%a' "$PWD")" == 700 ]]
+sha256sum --quiet -c rollout/SHA256SUMS
+/usr/bin/python3 -IB ops/pin-team.py verify
+p=$(cat state/project-root)
+cd "$p"
+sha256sum -c --quiet SITE-SHA256SUMS

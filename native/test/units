@@ -1,0 +1,4 @@
+set -eu
+node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON test/claude.mjs
+upstream/node_modules/.bin/esbuild test/guard.ts --bundle --platform=node --target=node24 --outfile=lab/guard.cjs --log-level=warning
+node lab/guard.cjs

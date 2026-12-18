@@ -1,0 +1,12 @@
+{
+  "files": {
+    "journal-file-lock": "0b5e9754899511e2d92ff26bd5a95c43c7ca9a9e8cded76ffe50933747ec5b0a",
+    "provider-exec/orca-provider-exec": "f75e16b04b2fa96cb57994e4a7237141795d9d47c9588dea689c68a4fd7537ff",
+    "pty.node": "47e9e6b7ba3311e9ba1675494f1a1b478e6ddf93231afe1c978c68c34e242b52",
+    "terminal-host/orca-terminal-host": "35ed4fbbe8c6c63363425513e951d033a7ed5ecc08bd4a9325c357faf4beed1b"
+  },
+  "officialServerArchiveSha256": "3c4db457d32681cdebe6f675fc7b1e1f1e85ae5b5604d817b212c9fab49fac48",
+  "platform": "linux-arm64-glibc",
+  "source": "verified same-tag official unchanged components",
+  "sourceCommit": "7c936cc5dd3f0223d0841aba906aa9f738243b04"
+}

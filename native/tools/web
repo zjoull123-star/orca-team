@@ -1,0 +1,6 @@
+#!/bin/bash
+set -eu
+cd upstream
+export NODE_OPTIONS=--max-old-space-size=10000
+node config/scripts/web-build/execution/run-vite-web-build.mjs
+node config/scripts/web-build/execution/verify-web-build.mjs

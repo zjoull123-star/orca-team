@@ -1,0 +1,53 @@
+#!/bin/bash
+# New socket-only synthetic DB. Does not use an existing installation.
+set -euo pipefail
+umask 077
+cd "$(dirname "$0")"
+export PYTHONDONTWRITEBYTECODE=1
+unset PYTHONOPTIMIZE
+: "${N4_PACKAGE:?}" "${N4_DEPS:?}" "${N1_SOURCE:?}" "${N4_PROOF:?}"
+mkdir -m 700 "$N4_PROOF"
+test -x "$N4_PACKAGE/program/node/bin/node"
+test -x "$N4_DEPS/pg/usr/lib/postgresql/17/bin/pg_ctl"
+root=$(mktemp -d /tmp/orca-n4.XXXXXXXX)
+echo "Isolated evidence directory $root"
+controller=
+broker=
+finish_n4() {
+  for proc in "$controller" "$broker"; do
+    if [[ -n $proc ]]; then
+      kill "$proc" 2>/dev/null || true
+      wait "$proc" || true
+    fi
+  done
+  if [[ -f "$root/data/postmaster.pid" ]]; then
+    python3 -B - "$root" <<'PY'
+from init import pg,Path,sys
+root=Path(sys.argv[1])
+print(pg(root,'pg_ctl','-w','-D',root/'data','-m','fast','stop'))
+PY
+  fi
+}
+trap finish_n4 EXIT
+python3 -B init.py "$root"
+if [[ ${N4_MIGRATION:-} == 1 ]]; then exit 0; fi
+chrome=${N1_CHROME:-"$HOME/.cache/ms-playwright/chromium_headless_shell-1243/chrome-headless-shell-linux-arm64/chrome-headless-shell"}
+test -x "$chrome"
+test -f "$N4_DEPS/node_modules/playwright/index.mjs"
+python3 -B check.py
+mkdir "$root/project-git" "$root/git-previews"
+sterile=(env -i PATH=/usr/bin:/bin LANG=C.UTF-8 HOME="$root/home" TMPDIR="$root/tmp" N4_PACKAGE="$N4_PACKAGE")
+"${sterile[@]}" python3 -B controller.py "$root" >"$root/controller.log" 2>&1 &
+controller=$!
+"${sterile[@]}" python3 -IB "$N4_PACKAGE/program/services/runtime-manager/project-git.py" --control "$root/project-git" --root "$root/workspace/state/project-remotes" --catalog "$root/workspace/state/project-repositories" --scratch "$root/git-previews" >"$root/git.log" 2>&1 &
+broker=$!
+for ((i=0; i<100; i++)); do
+  if [[ -S $root/workspace/state/native/control/controller.sock && -S "$root/project-git/git.sock" ]]; then break; fi
+  kill -0 "$controller" "$broker"
+  sleep 0.1
+done
+test -S "$root/workspace/state/native/control/controller.sock"
+test -S "$root/project-git/git.sock"
+"${sterile[@]}" N1_CHROME="$chrome" N4_DEPS="$N4_DEPS" N4_PROOF="$N4_PROOF" N4_REAL="${N4_REAL:-}" N4_SCOPE="${N4_SCOPE:-}" N4_GIT_TEST="${N4_GIT_TEST:-}" \
+ "$N4_PACKAGE/program/node/bin/node" serve.mjs "$root"
+python3 -B check.py "$root"

@@ -1,0 +1,7 @@
+# Fragment only. Bind only explicitly assigned origins. No tunnel identity or credentials.
+ingress:
+  - hostname: "@PUBLIC_HOST@"
+    service: "unix:/run/user/@UID@/orca-team-portal-edge/portal.sock"
+  - hostname: "@WORKBENCH_HOST@"
+    service: "unix:/run/user/@UID@/orca-team-portal-edge/portal.sock"
+  - service: http_status:404

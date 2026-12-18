@@ -1,0 +1,70 @@
+#!/bin/bash
+# Called by scripts/rebuild.py in a fresh private output directory.
+set -euo pipefail
+umask 077
+: "${KIT:?}" "${INPUTS:?}" "${WORK:?}"
+[[ "$PWD" == "$WORK" && -f "$KIT/build/inputs.lock.json" ]]
+mkdir home tmp
+python3 -IB "$KIT/scripts/compose.py"
+mkdir -p packaging/state/{store,store-mobile,logs} native/account-runtime
+cp -a "$INPUTS"/{bin,node-runtime-cache} packaging/state/
+source packaging/tools/build-env.sh
+[[ $(node --version) == v24.24.0 && $(pnpm --version) == 12.18.0 ]]
+for i in store store-mobile; do
+    tar --zstd --no-same-owner -xf "$INPUTS/$i.tar.zst" -C "packaging/state/$i"
+done
+export ORCA_ROOT="$PWD/native/upstream"
+(
+  cd "$ORCA_ROOT"
+  printf '%s  %s\n' f8aab9d14265ca12fb3cc86fd068eea00d88c8ae169b86fa69fa7c87467c605e pnpm-lock.yaml \
+    46ecf5c1883f46884adc2f6bbd3f787b8a04bc2451531866d6edace59a7f338a mobile/pnpm-lock.yaml | sha256sum -c -
+  mkdir out
+  cp -a "$INPUTS/orcad-prebuilds" out/
+  options=(--offline --config.minimum-release-age=0 --frozen-lockfile --package-import-method=copy --ignore-scripts --reporter=append-only)
+  pnpm install "${options[@]}" --store-dir "$WORK/packaging/state/store"
+  pnpm -C mobile install "${options[@]}" --store-dir "$WORK/packaging/state/store-mobile"
+  (cd src/packages/process-host; node --import tsx --conditions=orca-source scripts/build-dist.mjs)
+  export NODE_OPTIONS=--max-old-space-size=10000
+  node config/scripts/plugin-authoring/rpc-catalog/generate-rpc-params-catalog.mjs --check
+  node node_modules/bun/install.js
+  echo "$(cat "$KIT/packaging/inputs/BUN-SHA256.txt")  node_modules/bun/bin/bun.exe" | sha256sum -c -
+  node config/scripts/cli-build/build-cli.mjs
+  node config/scripts/cli-build/verify-cli-bin.mjs --fix-executable --fix-package-json
+  (cd mobile
+    node scripts/build-terminal-webview-engine.mjs
+    node scripts/build-katex-page-style.mjs
+    node scripts/build-terminal-document-script.mjs
+    node scripts/build-compressed-locale-catalogs.mjs)
+  node config/scripts/build/mobile-web-app/build-mobile-web-app-bundle.mjs
+  node config/scripts/build/mobile-web-app/verify-mobile-web-app-bundle.mjs
+)
+for path in team/program profiles/base/program native/lab/program; do
+    cp -a "$INPUTS/pg/node_modules" "$path/"
+    install -Dm700 "$INPUTS/bin/node" "$path/node/bin/node"
+done
+cp -a "$INPUTS/runtime" native/lab/program/orca
+cp -a native/bridge/. native/lab/program/orca/bin/
+cp -a "$INPUTS"/runtime/orcad/{*worker-entry.js,node_modules} native/account-runtime/
+cc -O2 -Werror -Wall -o src/agy-guard src/agy-guard.c
+chmod 700 src/agy-guard
+(
+ cd native
+ node accounts/build.mjs service
+ node accounts/ui.mjs
+ bash tools/server
+ bash tools/web > "$WORK/web-build.log" 2>&1 || { tail -25 "$WORK/web-build.log"; exit 1; }
+ cp -a source/native24 lab/native24
+ cp -a ../stage lab/web03
+ (cd lab/native24; node build.mjs)
+ python3 -IB tools/bundle.py
+)
+cp -a native/lab/web03/dist stage/
+(cd team/web03; node ../../native/tools/build-login.mjs)
+checks=()
+if [[ "$CHECK_SNAPSHOT" == 1 ]]; then checks+=(--snapshot); fi
+python3 -IB "$KIT/scripts/check-build.py" "$WORK" "${checks[@]}"
+if [[ "$CHECK_SMOKE" == 1 ]]; then
+    node lab/accounts-smoke.mjs
+    python3 -IB lab/launch-check.py "$INPUTS/bin/node"
+fi
+printf 'Build complete. No deployment or provider calls.\n'

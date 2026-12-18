@@ -1,0 +1,75 @@
+#!/bin/bash
+# Only the test-site entry process changes. Leave both controllers, PG,
+# WebSocket origin, registered mounts and the no-network workbench in place.
+set -eEuo pipefail
+umask 077
+cd "$(dirname "$0")/.."
+exec 9>state/change.lock
+flock -n 9
+parent=$(cat state/parent)
+site=orca-r2-test-site.service
+project=$(cat state/project-root)
+drop="$HOME/.config/systemd/user/$site.d/80-accounts.conf"
+[[ ! -L "$drop" ]]
+target=${1:-}
+case "$target" in
+ next) before=prior; [[ ! -e "$drop" ]];;
+ prior) before=next; cmp rollout/80-accounts.conf "$drop";;
+ *) exit 2;;
+esac
+check_site(){
+ if [[ "$1" == next ]];then bash ops/check local;else bash "$parent/ops/check" local;fi
+}
+idle(){
+ python3 -IB ops/counts.py idle
+ [[ $(echo "SELECT count(*) FROM team.public_ai_runs WHERE state IN ('queued','running','starting') OR cleanup IN ('pending','retry');" | bash "$project/pg.sh" sql) == 0 ]]
+ if systemctl --user is-active --quiet orca-r2-test-cli-turn.service;then return 1;fi
+}
+configure(){
+ if [[ "$1" == next ]];then
+   if [[ ! -e "$drop" ]];then (set -C; cat rollout/80-accounts.conf > "$drop");fi
+   cmp rollout/80-accounts.conf "$drop"
+ elif [[ -e "$drop" ]];then
+   cmp rollout/80-accounts.conf "$drop"
+   mv "$drop" "proof/held-80-$BASHPID.conf"
+ fi
+ systemctl --user daemon-reload
+}
+restore(){
+ trap - ERR TERM INT
+ echo "Activation incomplete, restoring $before."
+ systemctl --user stop "$site"
+ configure "$before"
+ systemctl --user start "$site"
+ check_site "$before"
+ echo "Restored $before."
+ exit 1
+}
+bash ops/preflight
+personal=$(cat "$project/deploy/personal")
+cmp "$parent/rollout/70-work.conf" "$HOME/.config/systemd/user/$site.d/70-work.conf"
+cmp "$personal/units/$site" "$HOME/.config/systemd/user/$site"
+(cd "$personal"; sha256sum --quiet -c checks/site.sha256)
+original=$parent
+if [[ $before == next ]];then original=$PWD;fi
+systemctl --user is-active --quiet "$site"
+systemctl --user show -p ExecStart --value "$site" |grep -Fq "$original/src/gbos.mjs"
+bash "$parent/ops/preflight"
+idle
+python3 -IB "$personal/checks/wake.py"
+ready=0
+for ((i=0;i<30;i++));do
+ if python3 -IB ops/observe.py mount 2>proof/mount-diagnostic;then ready=1;break;fi
+ sleep 0.4
+done
+[[ $ready == 1 ]]
+python3 -IB ops/observe.py before-entry
+echo "Switching test-site entry from $before to $target at $(date -u +%FT%TZ)"
+trap restore ERR TERM INT
+systemctl --user stop "$site"
+idle
+configure "$target"
+systemctl --user start "$site"
+check_site "$target"
+trap - ERR TERM INT
+echo "Ready $target at $(date -u +%FT%TZ)"

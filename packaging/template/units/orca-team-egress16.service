@@ -1,0 +1,13 @@
+[Unit]
+Description=Team personal CLI HTTPS relay
+[Service]
+ExecStart=/usr/bin/python3 -EsB @ROOT@/wb-native16/maintenance/channel.py host @ROOT@/vm/egress.sock
+Restart=on-failure
+RestartSec=2
+UMask=0077
+LimitCORE=0
+NoNewPrivileges=yes
+MemoryMax=200M
+TasksMax=48
+[Install]
+WantedBy=default.target

@@ -1,0 +1,11 @@
+[Unit]
+After=team-portal.service
+ConditionPathExists=/run/orca-team-portal/ready
+[Service]
+Type=oneshot
+User=ubuntu
+Group=ubuntu
+SupplementaryGroups=docker
+UMask=0077
+LimitCORE=0
+ExecStart=/usr/bin/python3 -EsB /opt/team-ops/idle-watch.py @GENERATION@

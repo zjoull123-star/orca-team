@@ -1,0 +1,2205 @@
+diff --git a/a/src/cli/server/pair.ts b/b/src/cli/server/pair.ts
+index bda1e3e..7bdfb82 100644
+--- a/a/src/cli/server/pair.ts
++++ b/b/src/cli/server/pair.ts
+@@ -14,7 +14,10 @@ import {
+   PAIRING_LIST_DEVICES_METHOD,
+   PAIRING_REVOKE_DEVICE_METHOD,
+   type PairingListDevicesResult,
+-  type PairingRevokeDeviceResult
++  type PairingRevokeDeviceResult,
++  PAIRING_VERIFY_DEVICE_LINK_METHOD,
++  PairingVerifyDeviceLinkParamsSchema,
++  type PairingVerifyDeviceLinkResult
+ } from '../../shared/remote-runtime/pairing/pairing-device-admin-contract'
+ import { escapeTerminalControlCharacters } from '../../shared/terminal/output/terminal-control-character-escape'
+ 
+@@ -139,6 +142,22 @@ export const PAIR_HANDLERS: Record<string, CommandHandler> = {
+     const response = await client.call<PairingListDevicesResult>(PAIRING_LIST_DEVICES_METHOD)
+     printResult(response, json, formatPairingDevices)
+   },
++  'pair verify-link': async ({ client, json, flags }) => {
++    requirePairingOwner(client)
++    const params = PairingVerifyDeviceLinkParamsSchema.parse({
++      invitation: getOptionalStringFlag(flags, 'invitation'),
++      device: getOptionalStringFlag(flags, 'device'),
++      requestId: getOptionalStringFlag(flags, 'request-id'),
++      statusRequestId: getOptionalStringFlag(flags, 'status-request-id')
++    })
++    const response = await client.call<PairingVerifyDeviceLinkResult>(
++      PAIRING_VERIFY_DEVICE_LINK_METHOD,
++      params
++    )
++    printResult(response, json, (result) =>
++      result.linked ? 'Direct device link verified.' : 'Direct device link unavailable.'
++    )
++  },
+   'pair revoke': async ({ client, flags, json }) => {
+     const deviceId = getOptionalStringFlag(flags, 'device-id')
+     if (!deviceId) {
+diff --git a/a/src/cli/server/serve-pairing-handler-groups.ts b/b/src/cli/server/serve-pairing-handler-groups.ts
+index 78c1768..b5f3739 100644
+--- a/a/src/cli/server/serve-pairing-handler-groups.ts
++++ b/b/src/cli/server/serve-pairing-handler-groups.ts
+@@ -9,7 +9,7 @@ export const SERVE_PAIRING_HANDLER_GROUPS: readonly HandlerGroup[] = [
+   },
+   {
+     name: 'pair',
+-    keys: ['pair', 'pair mobile', 'pair devices', 'pair revoke'],
++    keys: ['pair', 'pair mobile', 'pair devices', 'pair revoke', 'pair verify-link'],
+     load: async () => (await import('./pair.js')).PAIR_HANDLERS
+   }
+ ]
+diff --git a/a/src/cli/specs/pair.ts b/b/src/cli/specs/pair.ts
+index b7891b7..de771c9 100644
+--- a/a/src/cli/specs/pair.ts
++++ b/b/src/cli/specs/pair.ts
+@@ -54,6 +54,14 @@ export const PAIR_COMMAND_SPECS: CommandSpec[] = [
+     allowedFlags: [...GLOBAL_FLAGS],
+     notes: ['Run as the user running Orca on the server. A paired connection cannot manage access.']
+   },
++  {
++    path: ['pair', 'verify-link'],
++    summary: 'Check an exact local device link without changing its authorization',
++    usage:
++      'orca pair verify-link <invitation> <device> <request-id> [--status-request-id <id>] [--json]',
++    allowedFlags: [...GLOBAL_FLAGS, 'invitation', 'device', 'request-id', 'status-request-id'],
++    positionalArgs: ['invitation', 'device', 'request-id']
++  },
+   {
+     path: ['pair', 'revoke'],
+     summary: 'Revoke access for a device or access link by ID',
+diff --git a/a/src/main/bots/bot-controller.ts b/b/src/main/bots/bot-controller.ts
+index 1bbc5fa..ffab272 100644
+--- a/a/src/main/bots/bot-controller.ts
++++ b/b/src/main/bots/bot-controller.ts
+@@ -228,7 +228,7 @@ export class BotController {
+       if (updates.name !== undefined) {
+         assertBotNameFree(store.getBotsIncludingPending?.() ?? store.getBots(), updates.name, botId)
+       }
+-      const updated: Bot = { ...applyBotUpdates(bot, updates), updatedAt: Date.now() }
++      const updated: Bot = { ...applyBotUpdates(bot, updates), updatedAt: Math.max(Date.now(), bot.updatedAt + 1) }
+       // Any picture, color or outfit choice counts, even one that sets the same value again. Every other edit
+       // keeps the highest revision seen, so rewriting bot.json from a record that lost it can't lower it.
+       if (pictureChoice) {
+diff --git a/b/src/main/bots/team-execution.ts b/b/src/main/bots/team-execution.ts
+new file mode 100644
+index 0000000..8540df5
+--- /dev/null
++++ b/b/src/main/bots/team-execution.ts
+@@ -0,0 +1,117 @@
++// Team-only policy. Look up the live owner instead of treating a client-supplied
++// bot id, provider selection or an already-open tab as authority.
++import type { Bot } from '../../shared/bot-types'
++import { botOfHomeWorkspace } from '../../shared/bots/bot-homes'
++import { botHomes } from '../../shared/bots/bot-home-of'
++import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
++
++type Roster = readonly Bot[]
++let currentBots: (() => Roster) | undefined
++export function bindTeamRoster(read: () => Roster) {
++  if (process.env.ORCA_TEAM_WORKDIR === '/work') currentBots = read
++}
++function identity(bots: Roster, id: string) {
++  const host = getStructuredAgentSessionHost()
++  const record = host?.deps.store.getRecord(id)
++  const conversation = host?.deps.store.getConversation(id)
++  const home = bots.find((b) => botHomes(b).some((h) => h.sessionId === id))
++  const owner = botOfHomeWorkspace(
++    bots,
++    conversation?.location.workspaceId ?? record?.location.workspaceId
++  )
++  const bot = owner ?? home
++  const live = host?.deps.adapter?.runningPermissionMode?.(id)
++  return { bot, record, live, conflict: !!owner && !!home && owner.id !== home.id }
++}
++const dangerous = new Set([
++  'agentSession.reveal',
++  'agentSession.setOption',
++  'agentSession.setTargetSelection',
++  'agentSession.send',
++  'agentSession.respondToApproval',
++  'agentSession.respondToQuestion',
++  'agentSession.skipAsyncQuestions',
++  'agentSession.restartResumable',
++  'agentSession.queuedMessageSend',
++  'agentSession.queuedMessagesResume',
++  'agentSession.queuedMessageUpdate',
++  'agentSession.continueInterrupted',
++  'agentSession.release'
++])
++function safeSession(bots: Roster, id: string, target?: string, mode?: string) {
++  const { bot, record, live, conflict } = identity(bots, id)
++  if (conflict) return false
++  if (!bot) return !!record
++  if (bot.agent !== 'claude' && record?.provider !== 'claude' && target !== 'claude') return true
++  return (
++    bot.agent === 'claude' &&
++    bot.permissionMode === 'ask' &&
++    record?.provider === 'claude' &&
++    record.permissionMode === 'ask' &&
++    (live == null || live === 'ask') &&
++    (!target || target === 'claude') &&
++    (mode === undefined || mode === 'ask')
++  )
++}
++export function teamExecutionAllowed(m: string, p: any, bots: Roster) {
++  if (
++    ['bots.chat.open', 'bots.chats.open', 'bots.kickoff.retry', 'bots.session.start'].includes(m)
++  ) {
++    // For the plural verb the native selector takes precedence over botId.
++    const selector = m === 'bots.chats.open' && p.bot ? p.bot : p.botId
++    if (typeof selector !== 'string' || (p.bot && p.botId)) return false
++    const matches = bots.filter(
++      (b) => b.id === selector || (p.bot && b.name.toLowerCase() === selector.toLowerCase())
++    )
++    if (matches.length !== 1) return false
++    const b = matches[0]
++    if (b.agent === 'claude' || p.agent === 'claude' || b.chatAgent === 'claude') {
++      if (b.agent !== 'claude' || b.permissionMode !== 'ask' || (p.agent && p.agent !== 'claude'))
++        return false
++      if (b.chatSessionId && !safeSession(bots, b.chatSessionId)) return false
++      if (m === 'bots.chats.open') {
++        if (typeof p.chatId !== 'string') return false
++        const id = p.chatId.trim().replace(/^chat:/, '')
++        if (identity(bots, id).bot?.id !== b.id || !safeSession(bots, id)) return false
++      }
++    }
++    return true
++  }
++  if (m === 'agentSession.create') {
++    const b = botOfHomeWorkspace(
++      bots,
++      typeof p.worktree === 'string' ? p.worktree.replace(/^id:/, '') : null
++    )
++    // Use bots.session.start for a new Claude chat in a Bot workspace.
++    if (b && (b.agent === 'claude' || p.agent === 'claude')) return false
++  }
++  if (!dangerous.has(m)) return true
++  const id = p.envelope?.sessionId ?? p.sessionId
++  if (typeof id !== 'string' || (p.sessionId && p.sessionId !== id)) return false
++  if (!safeSession(bots, id, p.targetSelection?.agent, p.targetSelection?.permissionMode))
++    return false
++  if (identity(bots, id).bot?.agent === 'claude') {
++    for (const opts of [p.options, p.selection, p.targetSelection?.options]) {
++      if (opts?.permissionMode !== undefined && opts.permissionMode !== 'ask') return false
++    }
++  }
++  return true
++}
++
++// The actual provider boundary also covers delayed dispatch, queued work, steers,
++// old tabs and a concurrent switch. Never rely on a successful settings write.
++export function assertTeamClaude(id: string, mode: string | undefined, workspace?: string) {
++  if (process.env.ORCA_TEAM_WORKDIR !== '/work') return
++  if (!currentBots) throw Error('Bot roster unavailable')
++  const bots = currentBots()
++  const state = identity(bots, id)
++  const owner = botOfHomeWorkspace(bots, workspace)
++  if (!state.bot && !owner && state.record) return
++  if (
++    !state.bot ||
++    (owner && state.bot.id !== owner.id) ||
++    mode !== 'ask' ||
++    !safeSession(bots, id, 'claude')
++  )
++    throw Error('Claude Bot requires confirmed ask permissions on this session')
++}
+diff --git a/a/src/main/claude/structured/launch/claude-structured-acquisition-launch.ts b/b/src/main/claude/structured/launch/claude-structured-acquisition-launch.ts
+index 52dfefc..998e78e 100644
+--- a/a/src/main/claude/structured/launch/claude-structured-acquisition-launch.ts
++++ b/b/src/main/claude/structured/launch/claude-structured-acquisition-launch.ts
+@@ -1,3 +1,5 @@
++import {assertTeamClaude} from '../../../bots/team-execution'
++import {claudeLaunchSkipsPermissions} from './claude-structured-spawn-options'
+ import type { ClaudeNamingGeneration } from '../../conversation-naming/claude-naming-generation'
+ import { claudeProviderHandle } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
+ import { AgentSessionAcquisitionExitUnprovenError } from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-acquisition-errors'
+@@ -144,6 +146,11 @@ export async function resolveClaudeAcquisitionLaunch(args: {
+       effortFlag,
+       flagSettingsControl
+     })
++    const mode =
++      !claudeLaunchSkipsPermissions(sdkOptions) && sdkOptions.permissionMode === 'default'
++        ? input.permissionMode
++        : undefined
++    assertTeamClaude(sessionId, mode, input.launch?.location.workspaceId)
+     // Each suggestion is a model request only this launch option stops, so no reader leaves it out.
+     if (!callbacks.promptSuggestionsRead?.(sessionId)) {
+       delete sdkOptions.promptSuggestions
+diff --git a/a/src/main/claude/structured/launch/claude-structured-message-options.ts b/b/src/main/claude/structured/launch/claude-structured-message-options.ts
+index b14008f..05e6436 100644
+--- a/a/src/main/claude/structured/launch/claude-structured-message-options.ts
++++ b/b/src/main/claude/structured/launch/claude-structured-message-options.ts
+@@ -1,3 +1,4 @@
++import {assertTeamClaude} from '../../../bots/team-execution'
+ import { setTimeout as delay } from 'node:timers/promises'
+ import type { PermissionMode } from '@anthropic-ai/claude-agent-sdk'
+ import { claudeBuildPermissionMode } from '../permissions/claude-plan-approval-mode'
+@@ -285,6 +286,12 @@ export async function dispatchClaudeMessage(
+           ))
+       input.signal?.throwIfAborted()
+       await input.beforeDispatch?.()
++      const intent = session.launchIntent?.permissionMode
++      const applied = session.appliedInputOptions.get('buildPermissionMode') ?? intent
++      const reported = session.reportedOptions.reportedPermissionMode
++      const ask = intent === 'default' && applied === 'default' &&
++        (reported === undefined || reported === 'ask')
++      assertTeamClaude(input.sessionId, ask ? 'ask' : undefined)
+       input.onExecutionSnapshot?.()
+       ranOptions = claudeExecutionObservations(session)
+       if (messageOptions?.model && ranOptions.model !== messageOptions.model) {
+diff --git a/a/src/main/orcad/host-lifecycle/idle-exit/orcad-managed-idle-exit-host.ts b/b/src/main/orcad/host-lifecycle/idle-exit/orcad-managed-idle-exit-host.ts
+index 703b4d8..48fb9ac 100644
+--- a/a/src/main/orcad/host-lifecycle/idle-exit/orcad-managed-idle-exit-host.ts
++++ b/b/src/main/orcad/host-lifecycle/idle-exit/orcad-managed-idle-exit-host.ts
+@@ -114,9 +114,17 @@ async function startOrcadManagedIdleExit(
+       const retiringPid = getCurrentDaemonPid()
+       const outcome = await stopForIdle(input, evidence, retireOrcadDaemonIfIdle)
+       // Clients/providers can return while the retirement reply is pending.
++      const teamBusy = input.config.teamIdle && (outcome.retirement !== 'retired' || await hasNonTerminalWork())
+       const activity = input.rpc.readClientActivity()
++      const teamLate = input.config.teamIdle && (() => {
++        try {
++          return ![activity.openConnections,activity.requestsInFlight,activity.lastRequestAt].every(Number.isSafeInteger) ||
++            input.automationsBusy() || input.hasStagedMigration() ||
++            input.agentStates().some(entry => !['done','inactive','idle'].includes(entry.state))
++        } catch { return true }
++      })()
+       if (
+-        hasChatProviders() ||
++        teamBusy || teamLate || hasChatProviders() ||
+         activity.openConnections > 0 ||
+         activity.requestsInFlight > 0 ||
+         activity.lastRequestAt > evidence.quietSince
+@@ -134,7 +142,7 @@ async function startOrcadManagedIdleExit(
+             await restartDaemon({ expectedDaemonPid: retiringPid, endpointMayBeGone: true })
+           }
+         })
+-        if (daemon === 'serving' || (await hasNonTerminalWork())) {
++        if (daemon === 'serving' || input.config.teamIdle || (await hasNonTerminalWork())) {
+           return false
+         }
+         commitIdleStop(input.rpc, idleRecord)
+@@ -199,7 +207,7 @@ export function createIdleStopRecordOwnership(userDataPath: string): {
+ }
+ 
+ async function stopForIdle(
+-  input: { userDataPath: string; version: string },
++  input: { userDataPath: string; version: string; config: OrcadManagedIdleExitConfig },
+   evidence: OrcadIdleExitEvidence,
+   retireDaemon: () => Promise<OrcadDaemonRetirement>
+ ): Promise<OrcadDaemonRetirement> {
+@@ -208,6 +216,7 @@ async function stopForIdle(
+     writeOrcadIdleStopRecord(input.userDataPath, evidence, input.version)
+   } catch (error) {
+     console.error('[orcad] could not record the idle stop:', error)
++    if (input.config.teamIdle) return {retirement:'unverifiable',liveSessions:null,reason:'idle-receipt-unconfirmed'}
+   }
+   // Only the daemon’s atomic empty census can authorize retirement.
+   const outcome = await retireDaemon().catch((error: unknown): OrcadDaemonRetirement => ({
+diff --git a/a/src/main/orcad/host-lifecycle/idle-exit/orcad-managed-idle-exit.ts b/b/src/main/orcad/host-lifecycle/idle-exit/orcad-managed-idle-exit.ts
+index 04eb07a..a15b1dd 100644
+--- a/a/src/main/orcad/host-lifecycle/idle-exit/orcad-managed-idle-exit.ts
++++ b/b/src/main/orcad/host-lifecycle/idle-exit/orcad-managed-idle-exit.ts
+@@ -17,12 +17,18 @@ import {
+   type OrcadIdleVerdict
+ } from './orcad-idle-exit-monitor'
+ 
+-export type OrcadManagedIdleExitConfig = { timeoutMs: number; activationRoot: string }
++export type OrcadManagedIdleExitConfig = { timeoutMs: number; activationRoot: string; teamIdle?: boolean }
+ 
+ /** User-started/paired servers never idle out; only client-managed launches opt in. */
+ export function resolveOrcadManagedIdleExit(
+   env: NodeJS.ProcessEnv
+ ): OrcadManagedIdleExitConfig | null {
++  const team = env.ORCA_TEAM_IDLE_TIMEOUT_MS
++  if (team !== undefined) {
++    return /^[0-9]{4,7}$/.test(team) && Number(team) >= 1000 && Number(team) <= 3600000
++      ? {timeoutMs:Number(team),activationRoot:'/tmp/orca-team-idle-activation',teamIdle:true}
++      : null
++  }
+   const activationRoot = env[ORCAD_MANAGED_ACTIVATION_ROOT_ENV]
+   if (!activationRoot) {
+     return null
+@@ -60,7 +66,8 @@ export function createOrcadIdleProbes(
+       name: 'clients',
+       read: () => {
+         const activity = ports.readClientActivity()
+-        return verdict(activity.openConnections > 0 || activity.requestsInFlight > 0)
++        return verdict(activity.openConnections > 0 || activity.requestsInFlight > 0 ||
++          !!config.teamIdle && ![activity.openConnections,activity.requestsInFlight,activity.lastRequestAt].every(Number.isSafeInteger))
+       }
+     },
+     {
+@@ -79,7 +86,7 @@ export function createOrcadIdleProbes(
+     },
+     {
+       name: 'agents',
+-      read: () => verdict(ports.agentStates().some((entry) => entry.state === 'working'))
++      read: () => verdict(ports.agentStates().some((entry) => config.teamIdle ? !['done','inactive','idle'].includes(entry.state) : entry.state === 'working'))
+     },
+     { name: 'chat-providers', read: () => verdict(ports.hasChatProviders()) },
+     { name: 'migration', read: () => verdict(ports.hasStagedMigration()) },
+diff --git a/a/src/main/runtime/orca-runtime.ts b/b/src/main/runtime/orca-runtime.ts
+index cf07857..6898919 100644
+--- a/a/src/main/runtime/orca-runtime.ts
++++ b/b/src/main/runtime/orca-runtime.ts
+@@ -1,3 +1,4 @@
++import {bindTeamRoster} from '../bots/team-execution'
+ import { announceAgentCliUpdatesFinished } from '../agent-cli-update/agent-cli-update-events'
+ import type { AgentMessageSource } from '../../shared/agent-session/journal/agent-session-message-source'
+ import { chatMailPlace } from '../external-conversations/external-conversation-links'
+@@ -201,6 +202,7 @@ class OrcaRuntimeService extends OrcaRuntimeWithWindowOwnership {
+ 
+   constructor(...args: ConstructorParameters<typeof OrcaRuntimeWithWindowOwnership>) {
+     super(...args)
++    bindTeamRoster(()=>this.bots.list())
+     // Headless hosts must register both invalidators themselves; they never load desktop IPC.
+     registerDetectedWorktreeScanInvalidation()
+     registerWorktreeChangeInvalidator((repoId) => this.invalidateWorktreeCatalog(repoId))
+diff --git a/a/src/main/runtime/rpc/callers/teammate-method-classes.json b/b/src/main/runtime/rpc/callers/teammate-method-classes.json
+index 84ab357..481a666 100644
+--- a/a/src/main/runtime/rpc/callers/teammate-method-classes.json
++++ b/b/src/main/runtime/rpc/callers/teammate-method-classes.json
+@@ -1184,6 +1184,7 @@
+     "pairing.pairedDesktop.listMobile",
+     "pairing.pairedDesktop.revokeMobile",
+     "pairing.revokeDevice",
++    "pairing.verifyDeviceLink",
+     "plugins.catalogAdd",
+     "plugins.catalogList",
+     "plugins.catalogRemove",
+diff --git a/a/src/main/runtime/rpc/core.ts b/b/src/main/runtime/rpc/core.ts
+index b457274..8bff36f 100644
+--- a/a/src/main/runtime/rpc/core.ts
++++ b/b/src/main/runtime/rpc/core.ts
+@@ -52,7 +52,9 @@ import type {
+ } from '../../../shared/remote-runtime/pairing/pairing-create-offer-contract'
+ import type {
+   PairingListDevicesResult,
+-  PairingRevokeDeviceResult
++  PairingRevokeDeviceResult,
++  PairingVerifyDeviceLinkParams,
++  PairingVerifyDeviceLinkResult
+ } from '../../../shared/remote-runtime/pairing/pairing-device-admin-contract'
+ import type {
+   ExchangePairingTicketParams,
+@@ -89,6 +91,7 @@ export type PairingAdminRpcContext = {
+   ): Promise<PairingCreateOfferResult>
+   listDevices(): PairingListDevicesResult
+   revokeDevice(deviceId: string): PairingRevokeDeviceResult
++  verifyDeviceLink?(params: PairingVerifyDeviceLinkParams): PairingVerifyDeviceLinkResult
+ }
+ 
+ export type RpcEnvelopeMeta = {
+diff --git a/a/src/main/runtime/rpc/methods/bots-update.ts b/b/src/main/runtime/rpc/methods/bots-update.ts
+index 6167c45..6aa6319 100644
+--- a/a/src/main/runtime/rpc/methods/bots-update.ts
++++ b/b/src/main/runtime/rpc/methods/bots-update.ts
+@@ -77,6 +77,10 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
+   let projectChanged = false
+   const prior: { setup: Pick<Bot, 'agent' | 'launch'> | null } = { setup: null }
+   const bot = await context.runtime.bots.update(params.botId, (current) => {
++    // BotController.update executes this callback inside its serialized mutation.
++    if (params.expectedUpdatedAt !== undefined && current.updatedAt !== params.expectedUpdatedAt) {
++      throw new InvalidArgumentError('Bot settings changed. Reload before saving.')
++    }
+     prior.setup = { agent: current.agent, ...(current.launch ? { launch: current.launch } : {}) }
+     const normalized = normalizeBotProjectUpdate(current.projectId, params.updates)
+     projectChanged =
+diff --git a/a/src/main/runtime/rpc/methods/pairing/pairing.ts b/b/src/main/runtime/rpc/methods/pairing/pairing.ts
+index cbaade7..6a6285e 100644
+--- a/a/src/main/runtime/rpc/methods/pairing/pairing.ts
++++ b/b/src/main/runtime/rpc/methods/pairing/pairing.ts
+@@ -48,7 +48,9 @@ import {
+ import {
+   PAIRING_LIST_DEVICES_METHOD,
+   PAIRING_REVOKE_DEVICE_METHOD,
+-  PairingRevokeDeviceParamsSchema
++  PairingRevokeDeviceParamsSchema,
++  PAIRING_VERIFY_DEVICE_LINK_METHOD,
++  PairingVerifyDeviceLinkParamsSchema
+ } from '../../../../../shared/remote-runtime/pairing/pairing-device-admin-contract'
+ 
+ export const PAIRING_METHODS = [
+@@ -94,6 +96,18 @@ export const PAIRING_METHODS = [
+       return ctx.pairingAdmin.revokeDevice(deviceId)
+     }
+   }),
++  defineMethod({
++    name: PAIRING_VERIFY_DEVICE_LINK_METHOD,
++    permission: 'pairing-admin',
++    share: 'not-shared',
++    params: PairingVerifyDeviceLinkParamsSchema,
++    handler: (params, ctx) => {
++      if (!ctx.pairingAdmin?.verifyDeviceLink) {
++        throw new Error('pairing_context_unavailable')
++      }
++      return ctx.pairingAdmin.verifyDeviceLink(params)
++    }
++  }),
+   defineMethod({
+     name: 'pairing.getEndpoints',
+     permission: 'pairing-admin',
+diff --git a/a/src/main/runtime/rpc/methods/structured-sessions/catalog/structured-agent-session-agents.ts b/b/src/main/runtime/rpc/methods/structured-sessions/catalog/structured-agent-session-agents.ts
+index adf81c6..1d391b8 100644
+--- a/a/src/main/runtime/rpc/methods/structured-sessions/catalog/structured-agent-session-agents.ts
++++ b/b/src/main/runtime/rpc/methods/structured-sessions/catalog/structured-agent-session-agents.ts
+@@ -42,7 +42,8 @@ export const STRUCTURED_AGENT_SESSION_AGENTS_METHODS = [
+             // Orca lists the servers of an agent with no `/mcp` of its own.
+             mcpServers: true
+           },
+-          ...(definition.managedRuntime?.() ? { managedRuntime: true as const } : {})
++          ...(process.env.ORCA_TEAM_WORKDIR !== '/work' && definition.managedRuntime?.()
++            ? { managedRuntime: true as const } : {})
+         }))
+       }
+     }
+diff --git a/a/src/main/runtime/rpc/mobile/mobile-socket-wiring.ts b/b/src/main/runtime/rpc/mobile/mobile-socket-wiring.ts
+index 2af408c..f570d2b 100644
+--- a/a/src/main/runtime/rpc/mobile/mobile-socket-wiring.ts
++++ b/b/src/main/runtime/rpc/mobile/mobile-socket-wiring.ts
+@@ -20,6 +20,10 @@ import type { RuntimeCapability } from '../../../../shared/remote-runtime/protoc
+ import { countIdleBlockingConnections } from './mobile-socket-idle-passive'
+ import type { RpcBinarySender } from '../transports/rpc-binary-sender'
+ import type { DirectSocketSource } from '../transports/websocket/ws-transport'
++import {
++  AuthenticatedStatusWitnesses,
++  isDirectRuntimeLinkSocket
++} from '../server/pairing/verified-device-link'
+ 
+ type MobileSocketPayload = string | Uint8Array<ArrayBufferLike>
+ 
+@@ -88,6 +92,31 @@ export class MobileSocketWiring {
+   private readonly connectionIds = new Map<WebSocket, string>()
+   private readonly authenticatedSockets = new Map<WebSocket, AuthenticatedMobileSocket>()
+   private readonly transports = new Set<MobileSocketTransport>()
++  private readonly statusWitnesses = new AuthenticatedStatusWitnesses<AuthenticatedMobileSocket>()
++
++  recordStatusWitness(id: string, socket: AuthenticatedMobileSocket): void {
++    this.statusWitnesses.record(id, this.isDirectKeySocket(socket) ? socket : null)
++  }
++
++  verifyStatusWitness(id: string, device: string, revision: number): boolean {
++    const socket = this.statusWitnesses.consume(id)
++    return (
++      socket !== null &&
++      this.isDirectKeySocket(socket) &&
++      socket.device.deviceId === device &&
++      socket.device.credentialRevision === revision &&
++      socketStillAuthenticated(this.deviceStores, socket.device)
++    )
++  }
++
++  private isDirectKeySocket(socket: AuthenticatedMobileSocket): boolean {
++    return (
++      socket.ws.readyState === 1 &&
++      this.authenticatedSockets.get(socket.ws) === socket &&
++      isDirectRuntimeLinkSocket(socket) &&
++      socket.device.deviceToken === undefined
++    )
++  }
+   private readonly outboundMemoryBudget = createMobileE2EEOutboundMemoryBudget()
+ 
+   constructor(private readonly options: MobileSocketWiringOptions) {
+@@ -188,6 +217,9 @@ export class MobileSocketWiring {
+   }
+ 
+   terminateDeviceConnections(deviceId: string): number {
++    for (const socket of this.authenticatedSockets.values()) {
++      if (socket.device.deviceId === deviceId) this.statusWitnesses.forgetConnection(socket)
++    }
+     let terminated = 0
+     for (const transport of this.transports) {
+       terminated += transport.terminateClientConnections(deviceId)
+@@ -314,6 +346,7 @@ export class MobileSocketWiring {
+ 
+   private handleClose(ws: WebSocket): void {
+     const socket = this.authenticatedSockets.get(ws) ?? null
++    if (socket) this.statusWitnesses.forgetConnection(socket)
+     this.authenticatedSockets.delete(ws)
+     this.channels.get(ws)?.destroy()
+     this.channels.delete(ws)
+diff --git a/a/src/main/runtime/rpc/server/pairing/device-registry-disk-merge.ts b/b/src/main/runtime/rpc/server/pairing/device-registry-disk-merge.ts
+index 5c275ec..fca6f5c 100644
+--- a/a/src/main/runtime/rpc/server/pairing/device-registry-disk-merge.ts
++++ b/b/src/main/runtime/rpc/server/pairing/device-registry-disk-merge.ts
+@@ -49,6 +49,27 @@ function withLatestSighting(device: DeviceEntry, diskLastSeenAt: number | undefi
+     : device
+ }
+ 
++function linkIdentity(devices: readonly DeviceEntry[]): string {
++  return JSON.stringify(
++    devices
++      .map((d) =>
++        JSON.stringify([
++          d.deviceId,
++          d.scope,
++          d.credentialKind,
++          d.credentialRevision ?? 0,
++          d.devicePublicKeyB64,
++          d.parentDeviceId,
++          d.forkedFrom,
++          d.ephemeral,
++          d.delegatedBrowser,
++          d.relayBinding !== undefined
++        ])
++      )
++      .sort()
++  )
++}
++
+ /**
+  * Writes saves merged over the file as it is now (atomically, through the secure-file stage and
+  * rename). Remembers every id this process removed, recorded before the write so a failed save
+@@ -61,13 +82,49 @@ export class DeviceRegistryWriter {
+   /** Stat identity of the file when this process last read it; null forces the next re-read. */
+   private readStamp: string | null = null
+   private checkedAt = Number.NEGATIVE_INFINITY
++  private lastLinkIdentity: string | undefined
++  private linkProofFenced = false
++
++  private verifyExternalLinkEdits(disk: DeviceRegistryFileRead): void {
++    if (
++      this.lastLinkIdentity !== undefined &&
++      (disk.unreadable ||
++        disk.doubtful ||
++        disk.lostRows ||
++        linkIdentity(disk.devices) !== this.lastLinkIdentity)
++    ) {
++      this.linkProofFenced = true
++    }
++  }
+ 
+   constructor(private readonly registryPath: string) {}
+ 
+   /** Stamped before reading, so a write landing during the read is caught by the next check. */
+   read(): DeviceRegistryFileRead {
+     this.readStamp = fileStamp(this.registryPath)
+-    return readDeviceRegistryFile(this.registryPath)
++    const disk = readDeviceRegistryFile(this.registryPath)
++    if (
++      this.lastLinkIdentity === undefined &&
++      !disk.unreadable &&
++      !disk.doubtful &&
++      !disk.lostRows
++    ) {
++      this.lastLinkIdentity = linkIdentity(disk.devices)
++    }
++    return disk
++  }
++
++  authoritativeLinkRows(): readonly DeviceEntry[] | null {
++    const before = fileStamp(this.registryPath)
++    const disk = readDeviceRegistryFile(this.registryPath)
++    this.verifyExternalLinkEdits(disk)
++    return this.linkProofFenced ||
++      before !== fileStamp(this.registryPath) ||
++      disk.unreadable ||
++      disk.doubtful ||
++      disk.lostRows
++      ? null
++      : disk.devices
+   }
+ 
+   /**
+@@ -92,6 +149,7 @@ export class DeviceRegistryWriter {
+       return null
+     }
+     const disk = this.read()
++    this.verifyExternalLinkEdits(disk)
+     return disk.unreadable || disk.corruptFilePending
+       ? null
+       : mergeDeviceRegistrySave(current, current, disk, this.removedIds)
+@@ -121,6 +179,7 @@ export class DeviceRegistryWriter {
+       const lastAttempt = attempt >= MAX_WRITE_ATTEMPTS
+       const snapshot = readRawRegistry(this.registryPath)
+       const disk = readDeviceRegistryFile(this.registryPath)
++      this.verifyExternalLinkEdits(disk)
+       if (
+         disk.corruptFilePending &&
+         !lastAttempt &&
+@@ -154,6 +213,7 @@ export class DeviceRegistryWriter {
+         shouldPublish: () => (unchanged = readRawRegistry(this.registryPath) === snapshot)
+       })
+       if (unchanged) {
++        this.lastLinkIdentity = linkIdentity(persisted)
+         return persisted
+       }
+       if (lastAttempt) {
+diff --git a/a/src/main/runtime/rpc/server/pairing/device-registry-store.ts b/b/src/main/runtime/rpc/server/pairing/device-registry-store.ts
+index f270ff8..12907c3 100644
+--- a/a/src/main/runtime/rpc/server/pairing/device-registry-store.ts
++++ b/b/src/main/runtime/rpc/server/pairing/device-registry-store.ts
+@@ -51,6 +51,10 @@ export class DeviceRegistryStore {
+     return !this.registryUnreadable && !this.registryLostRows
+   }
+ 
++  protected authoritativeLinkRows(): readonly DeviceEntry[] | null {
++    return this.isReadable() && !this.registryDoubtful ? this.writer.authoritativeLinkRows() : null
++  }
++
+   getDevice(deviceId: string): DeviceEntry | null {
+     return this.devices.find((d) => d.deviceId === deviceId) ?? null
+   }
+diff --git a/a/src/main/runtime/rpc/server/pairing/device-registry.ts b/b/src/main/runtime/rpc/server/pairing/device-registry.ts
+index 71500bd..66fba6c 100644
+--- a/a/src/main/runtime/rpc/server/pairing/device-registry.ts
++++ b/b/src/main/runtime/rpc/server/pairing/device-registry.ts
+@@ -2,6 +2,8 @@
+ import type { DeviceScope } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+ import { mintTokenDevice } from './device-credential'
+ import { planDeviceKeyFork } from './device-key-fork'
++import { createHash } from 'node:crypto'
++import { DeviceLinkIssuances, findDirectDeviceLink } from './verified-device-link'
+ import {
+   isExchangeSignIn,
+   planForkedTicketRetirement,
+@@ -42,6 +44,37 @@ import {
+ import type { MobilePushRegistration } from '../../../../../shared/notifications/mobile-push-contract'
+ 
+ export class DeviceRegistry extends DeviceRegistrySightings {
++  private readonly issuedLinks = new DeviceLinkIssuances()
++
++  verifyDeviceLink(
++    invitation: string,
++    device: string
++  ): {
++    revision: number
++    rootRevision: number
++    keyFingerprint: string
++    issuedHere: boolean
++  } | null {
++    const current = findDirectDeviceLink(this.listDevices({ fresh: true }), invitation, device)
++    const persisted = findDirectDeviceLink(this.authoritativeLinkRows() ?? [], invitation, device)
++    if (
++      !current ||
++      !persisted ||
++      current.revision !== persisted.revision ||
++      current.key.devicePublicKeyB64 !== persisted.key.devicePublicKeyB64 ||
++      (current.root.credentialRevision ?? 0) !== (persisted.root.credentialRevision ?? 0)
++    ) {
++      this.issuedLinks.forgetRemoved(new Set([device]))
++      return null
++    }
++    return {
++      revision: current.revision,
++      rootRevision: current.root.credentialRevision ?? 0,
++      keyFingerprint: createHash('sha256').update(current.publicKey).digest('hex'),
++      issuedHere: this.issuedLinks.has(invitation, device, current.revision)
++    }
++  }
++
+   addDevice(
+     name: string,
+     scope: DeviceScope = 'mobile',
+@@ -169,6 +202,7 @@ export class DeviceRegistry extends DeviceRegistrySightings {
+ 
+   removeDevices(deviceIds: ReadonlySet<string>): boolean {
+     this.dropSessionTokens(deviceIds)
++    this.issuedLinks.forgetRemoved(deviceIds)
+     const nextDevices = this.devices.filter((device) => !deviceIds.has(device.deviceId))
+     if (nextDevices.length === this.devices.length) {
+       return false
+@@ -302,7 +336,7 @@ export class DeviceRegistry extends DeviceRegistrySightings {
+     legacyDeviceId: string,
+     devicePublicKeyB64: string,
+     label: string,
+-    options: { ephemeral?: boolean } = {}
++    options: { ephemeral?: boolean; verifiedDirectRegistration?: boolean } = {}
+   ): DeviceEntry {
+     const fork = planDeviceKeyFork(
+       this.devices,
+@@ -323,6 +357,12 @@ export class DeviceRegistry extends DeviceRegistrySightings {
+         : fork.nextDevices
+       this.devices = this.save(next, { durable: true })
+     }
++    if (options.verifiedDirectRegistration) {
++      const link = findDirectDeviceLink(this.devices, legacyDeviceId, fork.entry.deviceId)
++      if (link) {
++        this.issuedLinks.record(legacyDeviceId, fork.entry.deviceId, link.revision, fork.created)
++      }
++    }
+     return fork.entry
+   }
+ 
+diff --git a/a/src/main/runtime/rpc/server/pairing/pairing-offer-requests.ts b/b/src/main/runtime/rpc/server/pairing/pairing-offer-requests.ts
+index a4c8337..2e5075a 100644
+--- a/a/src/main/runtime/rpc/server/pairing/pairing-offer-requests.ts
++++ b/b/src/main/runtime/rpc/server/pairing/pairing-offer-requests.ts
+@@ -256,12 +256,14 @@ export function createOwnerPairingAdminContext(args: {
+   server: PairingOfferServer
+   listDevices: PairingAdminRpcContext['listDevices']
+   revokeDevice: PairingAdminRpcContext['revokeDevice']
++  verifyDeviceLink?: PairingAdminRpcContext['verifyDeviceLink']
+   setOriginClientInstance: (deviceId: string, clientInstanceId: string) => void
+   onOfferCreated: (notification: DesktopPairingNotification) => void
+ }): PairingAdminRpcContext {
+   return {
+     listDevices: args.listDevices,
+     revokeDevice: args.revokeDevice,
++    verifyDeviceLink: args.verifyDeviceLink,
+     create: async (params, createdByDeviceId, createdByClientInstanceId) => {
+       const offer = await createOwnerPairingOffer(args.server, params, undefined, createdByDeviceId)
+       if (offer.available) {
+diff --git a/b/src/main/runtime/rpc/server/pairing/verified-device-link.ts b/b/src/main/runtime/rpc/server/pairing/verified-device-link.ts
+new file mode 100644
+index 0000000..44e92e1
+--- /dev/null
++++ b/b/src/main/runtime/rpc/server/pairing/verified-device-link.ts
+@@ -0,0 +1,139 @@
++import type { DeviceEntry } from './device-entry'
++
++export function findDirectDeviceLink(
++  devices: readonly DeviceEntry[],
++  invitation: string,
++  device: string
++) {
++  if (invitation === device) {
++    return null
++  }
++  const roots = devices.filter((row) => row.deviceId === invitation)
++  const keys = devices.filter((row) => row.deviceId === device)
++  const [root] = roots
++  const [key] = keys
++  if (
++    roots.length !== 1 ||
++    keys.length !== 1 ||
++    [root, key].some(
++      (row) =>
++        row.scope !== 'runtime' ||
++        row.parentDeviceId !== undefined ||
++        row.ephemeral === true ||
++        row.delegatedBrowser === true ||
++        row.relayBinding !== undefined
++    ) ||
++    root.credentialKind !== undefined ||
++    root.forkedFrom !== undefined ||
++    key.credentialKind !== 'device-key' ||
++    key.forkedFrom !== invitation ||
++    !key.devicePublicKeyB64 ||
++    !Number.isSafeInteger(key.credentialRevision ?? 0) ||
++    (key.credentialRevision ?? 0) < 0 ||
++    !Number.isSafeInteger(root.credentialRevision ?? 0) ||
++    (root.credentialRevision ?? 0) < 0
++  ) {
++    return null
++  }
++  return { root, key, revision: key.credentialRevision ?? 0, publicKey: key.devicePublicKeyB64 }
++}
++
++type LinkSocket = {
++  transport: { transport: string }
++  transcriptHashB64: string | null
++  device: { scope: string; parentDeviceId?: string; botShare?: unknown; teammateView?: unknown }
++}
++
++export function isDirectRuntimeLinkSocket(socket: LinkSocket): boolean {
++  return (
++    socket.transport.transport === 'direct' &&
++    Boolean(socket.transcriptHashB64) &&
++    socket.device.scope === 'runtime' &&
++    socket.device.parentDeviceId === undefined &&
++    !socket.device.botShare &&
++    !socket.device.teammateView
++  )
++}
++
++export class DeviceLinkIssuances {
++  private readonly links = new Map<string, { invitation: string; revision: number }>()
++
++  constructor(private readonly capacity = 1024) {}
++
++  record(invitation: string, device: string, revision: number, created: boolean): void {
++    if (!created && this.links.get(device)?.invitation !== invitation) {
++      return
++    }
++    this.links.delete(device)
++    this.links.set(device, { invitation, revision })
++    if (this.links.size > this.capacity) {
++      const oldest = this.links.keys().next()
++      if (!oldest.done) this.links.delete(oldest.value)
++    }
++  }
++
++  has(invitation: string, device: string, revision: number): boolean {
++    const link = this.links.get(device)
++    if (link?.invitation !== invitation || link.revision !== revision) {
++      return false
++    }
++    this.record(invitation, device, revision, false)
++    return true
++  }
++
++  forgetRemoved(deviceIds: ReadonlySet<string>): void {
++    for (const [device, link] of this.links) {
++      if (deviceIds.has(device) || deviceIds.has(link.invitation)) {
++        this.links.delete(device)
++      }
++    }
++  }
++}
++
++const STATUS_WITNESS_MS = 5_000
++const MAX_WITNESSES = 1024
++export const STATUS_REQUEST_ID = /^[A-Za-z0-9_-]{1,128}$/
++
++export class AuthenticatedStatusWitnesses<Connection> {
++  private readonly requests = new Map<string, { connection: Connection | null; expires: number }>()
++
++  constructor(private readonly now = () => performance.now()) {}
++
++  private prune(at: number): void {
++    for (const [id, row] of this.requests) {
++      if (row.expires <= at) {
++        this.requests.delete(id)
++      }
++    }
++  }
++
++  record(id: string, connection: Connection | null): void {
++    if (!STATUS_REQUEST_ID.test(id)) {
++      return
++    }
++    const at = this.now()
++    this.prune(at)
++    const prior = this.requests.get(id)
++    if (prior) {
++      prior.connection = null
++    } else if (this.requests.size < MAX_WITNESSES) {
++      this.requests.set(id, { connection, expires: at + STATUS_WITNESS_MS })
++    }
++  }
++
++  forgetConnection(connection: Connection): void {
++    for (const row of this.requests.values()) {
++      if (row.connection === connection) row.connection = null
++    }
++  }
++
++  consume(id: string): Connection | null {
++    this.prune(this.now())
++    const row = this.requests.get(id)
++    const connection = row?.connection ?? null
++    if (row) {
++      row.connection = null
++    }
++    return connection
++  }
++}
+diff --git a/a/src/main/runtime/rpc/server/runtime-rpc-device-dispatch.ts b/b/src/main/runtime/rpc/server/runtime-rpc-device-dispatch.ts
+index e62f51a..07f7742 100644
+--- a/a/src/main/runtime/rpc/server/runtime-rpc-device-dispatch.ts
++++ b/b/src/main/runtime/rpc/server/runtime-rpc-device-dispatch.ts
+@@ -211,6 +211,9 @@ export class RuntimeRpcDeviceDispatch extends RuntimeRpcBotShareDevices {
+           ? { ...answer, result: homeAnswerToView(answer.result, device.view) }
+           : answer
+       const whole = replyForRequest(JSON.stringify(response))
++      if (whole && response.ok && request.method === 'status.get' && authenticatedSocket) {
++        this.mobileSocketWiring?.recordStatusWitness(request.id, authenticatedSocket)
++      }
+       if (!whole || !response.ok || !response.streaming || isEndResult(response.result)) {
+         channel?.release()
+       }
+diff --git a/a/src/main/runtime/rpc/server/runtime-rpc-device-key-registration.ts b/b/src/main/runtime/rpc/server/runtime-rpc-device-key-registration.ts
+index da4cbe1..5f60344 100644
+--- a/a/src/main/runtime/rpc/server/runtime-rpc-device-key-registration.ts
++++ b/b/src/main/runtime/rpc/server/runtime-rpc-device-key-registration.ts
+@@ -6,6 +6,7 @@ import {
+   sanitizeDeviceLabel,
+   verifyDeviceProof
+ } from '../../../../shared/remote-runtime/pairing/device-key-proof'
++import { isDirectRuntimeLinkSocket } from './pairing/verified-device-link'
+ import type { DeviceRegistry } from './pairing/device-registry'
+ import type { AuthenticatedMobileSocket } from '../mobile/mobile-socket-wiring'
+ 
+@@ -47,7 +48,13 @@ export function registerSocketDeviceKey(
+         legacy.deviceId,
+         params.devicePublicKeyB64,
+         sanitizeDeviceLabel(params.deviceLabel, legacy.name),
+-        { ephemeral: params.ephemeral === true }
++        {
++          ephemeral: params.ephemeral === true,
++          verifiedDirectRegistration:
++            params.ephemeral !== true &&
++            socket.device.deviceToken !== undefined &&
++            isDirectRuntimeLinkSocket(socket)
++        }
+       )
+   if (legacy.scope === 'mobile') {
+     registry.refreshMobileDeviceLabel(entry.deviceId, params.deviceLabel)
+diff --git a/a/src/main/runtime/rpc/server/runtime-rpc-mobile-pairing.ts b/b/src/main/runtime/rpc/server/runtime-rpc-mobile-pairing.ts
+index f1f48fc..8a6bf7d 100644
+--- a/a/src/main/runtime/rpc/server/runtime-rpc-mobile-pairing.ts
++++ b/b/src/main/runtime/rpc/server/runtime-rpc-mobile-pairing.ts
+@@ -33,6 +33,27 @@ export class RuntimeRpcMobilePairing extends RuntimeRpcBotShareOffers {
+       server: this,
+       listDevices: () => this.listPairingDevices(),
+       revokeDevice: (deviceId) => this.revokePairingDevice(deviceId),
++      verifyDeviceLink: (params) => {
++        const link = this.deviceRegistry?.verifyDeviceLink(params.invitation, params.device)
++        const authenticated =
++          link && params.statusRequestId
++            ? this.mobileSocketWiring?.verifyStatusWitness(
++                params.statusRequestId,
++                params.device,
++                link.revision
++              ) === true
++            : false
++        return {
++          v: 2,
++          requestId: params.requestId,
++          linked: link != null,
++          issuedHere: link?.issuedHere === true,
++          revision: link?.revision ?? null,
++          rootRevision: link?.rootRevision ?? null,
++          keyFingerprint: link?.keyFingerprint ?? null,
++          authenticated
++        }
++      },
+       setOriginClientInstance: (deviceId, id) =>
+         this.deviceRegistry?.setOriginClientInstance(deviceId, id),
+       onOfferCreated: (notification) => this.emitDesktopPairingNotification(notification)
+diff --git a/a/src/main/runtime/rpc/server/runtime-rpc-websocket-dispatch.ts b/b/src/main/runtime/rpc/server/runtime-rpc-websocket-dispatch.ts
+index 8bb3f48..1f36850 100644
+--- a/a/src/main/runtime/rpc/server/runtime-rpc-websocket-dispatch.ts
++++ b/b/src/main/runtime/rpc/server/runtime-rpc-websocket-dispatch.ts
+@@ -1,3 +1,6 @@
++import { teamAdmits } from './team-admission'
++import { wrappedCallInPartsRequest } from './runtime-rpc-staged-replies'
++import { isDirectRuntimeLinkSocket } from './pairing/verified-device-link'
+ import type { WebSocket } from 'ws'
+ import {
+   botShareCallerScopeOf,
+@@ -137,6 +140,14 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcDeviceDispatch {
+       reply(JSON.stringify(this.buildError(request.id, 'unauthorized', 'Device token mismatch')))
+       return
+     }
++    // This distribution only serves personal runtime WebSockets. No relays or shares.
++    const inner = wrappedCallInPartsRequest(request) ?? request
++    if (!authenticatedSocket || !isDirectRuntimeLinkSocket(authenticatedSocket) ||
++        process.env.ORCA_TEAM_WORKDIR !== '/work' || inner === 'invalid' ||
++        !teamAdmits(inner, this.runtime.listRepos(), this.runtime.bots.list())) {
++      reply(JSON.stringify(this.buildError(request.id, 'forbidden', 'Unavailable on this workbench')))
++      return
++    }
+     const share = authenticatedSocket?.device.botShare
+     if (authenticatedSocket && share) {
+       // A share socket is checked against its own store only, and gets none of a pairing's powers.
+@@ -212,6 +223,10 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcDeviceDispatch {
+       reply(JSON.stringify(this.buildError(request.id, 'forbidden', 'unknown_tab_list_person')))
+       return
+     }
++    if (String(route.kind) === 'view') {
++      reply(JSON.stringify(this.buildError(request.id, 'forbidden', 'Other views disabled')))
++      return
++    }
+     if (route.kind === 'quiet') {
+       return
+     }
+diff --git a/b/src/main/runtime/rpc/server/team-admission.ts b/b/src/main/runtime/rpc/server/team-admission.ts
+new file mode 100644
+index 0000000..23e6bde
+--- /dev/null
++++ b/b/src/main/runtime/rpc/server/team-admission.ts
+@@ -0,0 +1,183 @@
++import {teamSelectionAllowed} from '../../../../shared/team-models'
++import {teamExecutionAllowed} from '../../../bots/team-execution'
++import type {Bot} from '../../../../shared/bot-types'
++// Team personal distribution 1.4.310. Dispatch only in a dedicated, unshared, no-network
++// personal container. Upstream schemas, device revisions & resource ownership still apply.
++import { realpathSync } from 'node:fs'
++import type { RpcRequest } from '../core'
++export const teamMethods = new Set(
++  `
++status.get pairing.registerDeviceKey runtime.clientCapabilities.update runtime.clientEvents.subscribe
++runtime.clientEvents.unsubscribe rpc.readStagedReply ui.get settings.get settings.getAgentLaunch
++settings.getTerminalQuickCommands preflight.detectAgents mobileRelay.projectSections project.list projectGroup.list folderWorkspace.list folderWorkspace.show
++worktree.list worktree.ps worktree.show worktree.detectedList worktree.listRetiredNames
++worktree.lineageList worktree.create worktree.activate repo.list repo.show repo.hooks repo.gitAvailable
++repo.defaultCreateParent repo.create repo.add repo.searchRefs repo.baseRefDefault
++session.tabs.list session.tabs.listAll session.tabs.activate session.tabs.openFile
++session.tabs.createTerminal session.tabs.terminalShellChoices session.tabs.subscribe session.tabs.subscribeAll
++session.tabs.unsubscribe session.tabs.unsubscribeAll
++agentSession.reveal agentSession.earlierOperations agentSession.acknowledgeAttention agentSession.agents agentSession.createSupport agentSession.create agentSession.send agentSession.sendRecorded
++agentSession.hold agentSession.release agentSession.restartResumable agentSession.find agentSession.history
++agentSession.currentRequests agentSession.item agentSession.modelCatalog agentSession.options agentSession.setOption agentSession.setTargetSelection
++agentSession.commands agentSession.subscribe agentSession.unsubscribe agentSession.subscribeStatus
++agentSession.subscribeTurnCompletions agentSession.cancel agentSession.respondToApproval
++agentSession.respondToQuestion agentSession.skipAsyncQuestions agentSession.rename
++agentSession.continueInterrupted agentSession.queuedMessageDelete agentSession.queuedMessageMove
++agentSession.queuedMessageSend agentSession.queuedMessageUpdate agentSession.queuedMessageEditHold
++agentSession.queuedMessagesResume
++bots.list bots.roster bots.chats bots.chats.own bots.chatTree bots.avatar.read bots.upNext.unseen
++bots.chats.unseen bots.chats.seen bots.upNext.seen bots.activity bots.agentChoices bots.items.owner.list
++bots.items.owner.show bots.items.owner.opened bots.groups.list bots.groups.read bots.groups.create bots.groups.update
++bots.create bots.session.start bots.kickoff.retry bots.chat.open bots.chats.open bots.update
++files.browseServerDir files.readDir files.list files.listAll files.read files.readChunk files.stat
++files.pathsExist files.watch files.unwatch files.writeIfUnchanged files.write files.createFile
++git.blame git.status git.diff git.branchDiff git.branchCompare git.history git.refs git.localBranches git.checkIgnored
++git.stage git.unstage git.bulkStage git.bulkUnstage git.upstreamStatus git.mutationInFlight
++terminal.create terminal.list terminal.read terminal.send terminal.show terminal.subscribe terminal.unsubscribe
++terminal.openInputSession terminal.multiplex terminal.resolveIdentity terminal.resolvePane terminal.focus
++terminal.resizeForClient terminal.ackOutput terminal.updateViewport terminal.getDisplayMode terminal.getAutoRestoreFit
++terminal.setViewerColors terminal.isRunningAgent terminal.agentStatus terminal.recoverPane terminal.close
++`
++    .trim()
++    .split(/\s+/)
++)
++const name = (s: unknown) =>
++  typeof s === 'string' && /^[^.\/\\\x00-\x1f][^\/\\\x00-\x1f]{0,254}$/.test(s) && s.trim() === s
++function inside(path: unknown) {
++  if (
++    typeof path !== 'string' ||
++    !(path === '/work' || (path.startsWith('/work/') && path.slice(6).split('/').every(name)))
++  )
++    return false
++  try {
++    return realpathSync(path) === path
++  } catch {
++    return false
++  }
++}
++const agent = (a: unknown) => ['codex', 'claude', 'antigravity'].includes(String(a))
++export function teamAdmits(
++  request: RpcRequest,
++  repos: readonly { path: string; id: string }[],
++  bots: readonly Bot[]
++) {
++  const { method: m } = request
++  const p: any = request.params ?? {}
++  if (
++    !teamMethods.has(m) ||
++    request.executionHost !== undefined ||
++    p.hostId ||
++    p.executionHost ||
++    p.allComputers ||
++    p.callerSessionId ||
++    p.botToken ||
++    p.projectId ||
++    p.sshConnectionId ||
++    p.remoteBots
++  )
++    return false
++  try { if(!teamExecutionAllowed(m,p,bots))return false }catch{return false}
++  if (m === 'agentSession.setOption' || m === 'agentSession.setTargetSelection')
++    return teamSelectionAllowed(m, p)
++  if (m === 'files.browseServerDir') return inside(p.path)
++  if (m === 'repo.create')
++    return inside(p.parentPath) && name(p.name) && ['git', 'folder'].includes(p.kind)
++  if (m === 'repo.add')
++    return p.path !== '/work' && inside(p.path) && ['git', 'folder'].includes(p.kind)
++  if (m === 'worktree.create')
++    return (
++      typeof p.clientMutationId === 'string' &&
++      p.clientMutationId.length > 0 &&
++      name(p.name) &&
++      p.setupDecision === 'skip' &&
++      Object.keys(p).every((k) =>
++        [
++          'repo',
++          'name',
++          'setupDecision',
++          'clientMutationId',
++          'clientMutationReplayOnly',
++          'nameWasGenerated',
++          'displayName',
++          'displayNameKind',
++          'baseBranch',
++          'comment'
++        ].includes(k)
++      ) &&
++      repos.some((r) => 'id:' + r.id === p.repo && inside(r.path))
++    )
++  if (m === 'bots.session.start' && p.agent && !agent(p.agent)) return false
++  if (m === 'bots.create')
++    return (
++      agent(p.agent) &&
++      (p.agent !== 'claude' || p.permissionMode === 'ask') &&
++      Object.keys(p).every((k) =>
++        [
++          'name',
++          'agent',
++          'permissionMode',
++          'avatar',
++          'avatarColor',
++          'avatarOutfit',
++          'launch'
++        ].includes(k)
++      )
++    )
++  if (m === 'bots.update')
++    return (
++      !!p.updates &&
++      Number.isSafeInteger(p.expectedUpdatedAt) &&
++      Object.keys(p.updates).every((k) =>
++        [
++          'name',
++          'paused',
++          'permissionMode',
++          'avatarColor',
++          'avatarOutfit',
++          'lookAtEpoch',
++          'lookAtRevision',
++          'sidebarOrder'
++        ].includes(k)
++      ) &&
++      (p.updates.permissionMode === undefined || p.updates.permissionMode === 'ask')
++    )
++  if (m === 'bots.kickoff.retry' || m === 'bots.session.start')
++    return bots.some(
++      (b) => b.id === p.botId && (b.agent !== 'claude' || b.permissionMode === 'ask')
++    )
++  if (m === 'agentSession.create')
++    return (
++      !!p.envelope &&
++      agent(p.agent) &&
++      /^id:.+/.test(p.worktree) &&
++      !p.accountHome &&
++      !p.providerHandle &&
++      !p.location
++    )
++  if (m === 'agentSession.send')
++    return (
++      !!p.envelope &&
++      !p.retryUnknown &&
++      (!p.targetSelection ||
++        (agent(p.targetSelection.agent) &&
++          (!p.targetSelection.permissionMode ||
++            ['own', 'ask'].includes(p.targetSelection.permissionMode))))
++    )
++  if (m === 'session.tabs.createTerminal' || m === 'terminal.create')
++    return !p.env && !p.command && !p.shell && !p.startupCommand && (!p.cwd || inside(p.cwd))
++  if (m.startsWith('files.') || m.startsWith('git.')) {
++    for (const path of [
++      p.path,
++      p.filePath,
++      p.relativePath,
++      ...(Array.isArray(p.paths) ? p.paths : [])
++    ]) {
++      if (
++        typeof path === 'string' &&
++        ((path.startsWith('/') && !inside(path)) || path.split('/').includes('..'))
++      )
++        return false
++    }
++  }
++  return true
++}
+diff --git a/b/src/renderer/src/archive-utilities.html b/b/src/renderer/src/archive-utilities.html
+new file mode 100644
+index 0000000..cfb260b
+--- /dev/null
++++ b/b/src/renderer/src/archive-utilities.html
+@@ -0,0 +1 @@
++<span class="tab-0 tab-2"></span>
+diff --git a/a/src/renderer/src/components/agent/launch-menu/use-new-tab-agent-menu-rows.ts b/b/src/renderer/src/components/agent/launch-menu/use-new-tab-agent-menu-rows.ts
+index 274402c..0127ced 100644
+--- a/a/src/renderer/src/components/agent/launch-menu/use-new-tab-agent-menu-rows.ts
++++ b/b/src/renderer/src/components/agent/launch-menu/use-new-tab-agent-menu-rows.ts
+@@ -207,6 +207,7 @@ export function useAgentMenuObservation(
+     ? undefined
+     : ExecutionHost.parseExecutionHostId(facts.executionHostId)?.id
+   const { detectedIds } = detection
++  const teamPool = typeof document !== 'undefined' && document.querySelector('meta[name="team-release"]')
+   const rows = buildNewTabAgentMenuRows({
+     settings,
+     detectedOnHost: detectedIds,
+@@ -216,7 +217,13 @@ export function useAgentMenuObservation(
+     hostChatAnswer: answerFor,
+     offerAgentSetup: options?.offerAgentSetup,
+     hostPlatform: facts.hostPlatform
+-  }).map((row) => ({ ...row, executionHostId }))
++  }).map((row) => {
++    // The paired host installs protocol transports, not interactive CLI shells.
++    if (teamPool && row.kind === 'cli' && row.chat &&
++        ['claude', 'codex', 'antigravity'].includes(row.agent))
++      return { kind: 'chat' as const, agent: row.agent, executionHostId }
++    return { ...row, executionHostId }
++  })
+   const { acquisitionKey, contextKey } = agentMenuContextKeys(workspace, launchCwd, facts)
+   const model: NewTabAgentMenuModel = loading
+     ? {
+diff --git a/a/src/renderer/src/components/agent/use-agent-launch-picker-inventory.ts b/b/src/renderer/src/components/agent/use-agent-launch-picker-inventory.ts
+index ebb854f..78af875 100644
+--- a/a/src/renderer/src/components/agent/use-agent-launch-picker-inventory.ts
++++ b/b/src/renderer/src/components/agent/use-agent-launch-picker-inventory.ts
+@@ -212,7 +212,9 @@ export function useAgentLaunchPickerInventorySource(
+     model.state === 'settled'
+       ? agentPickerEntriesFromRows(
+           model.rows,
+-          model.detection.detectedIds ?? [],
++          (model.detection.detectedIds ?? []).filter((agent) =>
++            typeof document === 'undefined' || !document.querySelector('meta[name="team-release"]') ||
++            !['claude', 'codex', 'antigravity'].includes(agent)),
+           (agent) => agentPickerChoiceSeeds(agent, defaults),
+           getAgentLabel,
+           model.defaultTuiAgent
+diff --git a/a/src/renderer/src/components/settings/accounts/AccountsPane.tsx b/b/src/renderer/src/components/settings/accounts/AccountsPane.tsx
+index 390cdcf..289c682 100644
+--- a/a/src/renderer/src/components/settings/accounts/AccountsPane.tsx
++++ b/b/src/renderer/src/components/settings/accounts/AccountsPane.tsx
+@@ -51,7 +51,20 @@ import { CodexResetConfirmation } from '../../status-bar/accounts/CodexResetCred
+ import { useAutomaticAccountSwitching } from './providers/AutomaticAccountSwitchingSetting'
+ import { appStoreActions } from '@/store/actions'
+ 
+-export function AccountsPane({
++export function AccountsPane(props: AccountsPaneProps): React.JSX.Element {
++  const portal = document.querySelector<HTMLMetaElement>('meta[name=team-portal]')?.content
++  if (portal && document.querySelector('meta[name=team-release]')) {
++    return <div className="space-y-3 p-4">
++      <h3 className="text-base font-medium">订阅账号</h3>
++      <p>公司管理员统一管理 Claude Code、Codex 和 Antigravity 订阅。成员直接在工作区选择模型。</p>
++      <a className="underline" rel="noopener noreferrer" target="_blank"
++        href={new URL('/admin/subscriptions',portal).href}>打开公司管理后台 ↗</a>
++    </div>
++  }
++  return <ProviderAccountsPane {...props} />
++}
++
++function ProviderAccountsPane({
+   settings,
+   updateSettings,
+   updateSettingsOrThrow,
+diff --git a/a/src/renderer/src/web/main.tsx b/b/src/renderer/src/web/main.tsx
+index 6e8b096..a64d7e9 100644
+--- a/a/src/renderer/src/web/main.tsx
++++ b/b/src/renderer/src/web/main.tsx
+@@ -4,7 +4,7 @@ import { Suspense, useMemo, useState } from 'react'
+ import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
+ import ReactDOM from 'react-dom/client'
+ import { useTranslation } from 'react-i18next'
+-import WebConnect from './pairing/WebConnect'
++import {connect,label} from './team-entry'
+ import { RecoverableRenderErrorBoundary } from '../components/error-boundaries/RecoverableRenderErrorBoundary'
+ import {
+   clearPairingInputFromAddressBar,
+@@ -30,7 +30,12 @@ import.meta.hot?.dispose(disposeOsFileDropGuard)
+ const disposeBodyOverlayAttributes = installBodyOverlayAttributes()
+ import.meta.hot?.dispose(disposeBodyOverlayAttributes)
+ installAppKeyboardRouter()
+-const App = lazy(() => import('../App'))
++const App = lazy(async () => {
++  const app = await import('../App')
++  const {restoreSelection} = await import('./team-restore')
++  restoreSelection()
++  return app
++})
+ 
+ function WebRoot(): React.JSX.Element {
+   const initialPairingInput = useMemo(() => readPairingInputFromLocation(window.location), [])
+@@ -50,7 +55,7 @@ function WebRoot(): React.JSX.Element {
+     }
+     return decision
+   }, [initialPairingInput])
+-  const [hasEnvironment, setHasEnvironment] = useState(() => {
++  const [hasEnvironment] = useState(() => {
+     if (startupDecision.kind === 'auto-save-runtime-offer') {
+       saveStoredWebRuntimeEnvironment(
+         createStoredWebRuntimeEnvironment({
+@@ -64,20 +69,7 @@ function WebRoot(): React.JSX.Element {
+     return startupDecision.kind === 'use-stored-environment'
+   })
+ 
+-  if (!hasEnvironment) {
+-    return (
+-      <WebConnect
+-        initialPairingInput={
+-          startupDecision.kind === 'show-connect' ||
+-          startupDecision.kind === 'confirm-replace-saved-server'
+-            ? startupDecision.initialPairingInput
+-            : null
+-        }
+-        confirmReplacingSavedServer={startupDecision.kind === 'confirm-replace-saved-server'}
+-        onConnected={() => setHasEnvironment(true)}
+-      />
+-    )
+-  }
++  if (!hasEnvironment) return <p>请从门户重新配对。</p>
+ 
+   installWebPreloadApi()
+   return (
+@@ -111,13 +103,17 @@ function WebRootBoundary(): React.JSX.Element {
+ // Why await: where a new pairing may be stored depends on what this browser can keep secret.
+ void initWebDeviceKeySupport()
+   .catch((error: unknown) => console.warn('[web] Device key probe failed', error))
+-  .finally(() => {
++  .then(async () => {
++    await connect()
++    label.textContent='Orca Team · 云端仅支持文字对话'
++    label.title='点 ＋ 新建聊天，或在输入框下方切换模型。云端工具不直接读写工作区文件。'
++
+     ReactDOM.createRoot(document.getElementById('root') as HTMLElement).render(
+       <I18nProvider>
+         <WebRootBoundary />
+       </I18nProvider>
+     )
+-  })
++  }).catch(()=>{label.textContent='配对或连接不可用，请从门户重新打开。'})
+ 
+ // Prime WebGL here because web hosts terminals too; dynamic import keeps the App/pane-manager graph out of startup.
+ void import('../lib/pane-manager/terminal-rendering/pane-webgl-renderer').then(
+diff --git a/a/src/renderer/src/web/preload-api/workspaces/web-workspace-session-api.ts b/b/src/renderer/src/web/preload-api/workspaces/web-workspace-session-api.ts
+index f945f3c..9d62021 100644
+--- a/a/src/renderer/src/web/preload-api/workspaces/web-workspace-session-api.ts
++++ b/b/src/renderer/src/web/preload-api/workspaces/web-workspace-session-api.ts
+@@ -55,8 +55,8 @@ export function getStoredWorkspaceSession(hostId?: string | null): WorkspaceSess
+   // Why: replaying browser-local terminal handles first creates stale remote PTYs; mirror host session-tabs instead.
+   return sanitizeWebRuntimeWorkspaceSession({
+     ...getDefaultWorkspaceSession(),
+-    activeRepoId: ui.lastActiveRepoId,
+-    activeWorktreeId: ui.lastActiveWorktreeId,
++    activeRepoId: localSession.activeRepoId ?? ui.lastActiveRepoId,
++    activeWorktreeId: localSession.activeWorktreeId ?? ui.lastActiveWorktreeId,
+     lastVisitedAtByWorktreeId: localSession.lastVisitedAtByWorktreeId
+   })
+ }
+diff --git a/a/src/renderer/src/web/runtime/client/web-runtime-client.ts b/b/src/renderer/src/web/runtime/client/web-runtime-client.ts
+index fda3eac..9ec2a26 100644
+--- a/a/src/renderer/src/web/runtime/client/web-runtime-client.ts
++++ b/b/src/renderer/src/web/runtime/client/web-runtime-client.ts
+@@ -26,6 +26,7 @@ import {
+ } from './web-runtime-subscription-contract'
+ import { pairedRuntimeConnectionToken } from '../../../../../shared/remote-runtime/pairing/paired-runtime-connection'
+ 
++import {teamCall} from '../../team-call'
+ export class WebRuntimeClient {
+   private readonly transport: WebRuntimeConnectionTransport
+   private readonly fileWatchTeardownRetries = new Map<string, Set<() => Promise<void>>>()
+@@ -110,7 +111,7 @@ export class WebRuntimeClient {
+   ): Promise<RuntimeRpcResponse<unknown>> {
+     return method === 'status.get' && this.statusOwner
+       ? this.statusOwner.refresh(options)
+-      : this.transport.call(method, params, options)
++      : teamCall((m,p,o)=>this.transport.call(m,p,o),method,params,options)
+   }
+ 
+   subscribe(
+diff --git a/a/src/renderer/src/web/runtime/client/web-runtime-connection-transport.ts b/b/src/renderer/src/web/runtime/client/web-runtime-connection-transport.ts
+index 75573d4..f578d07 100644
+--- a/a/src/renderer/src/web/runtime/client/web-runtime-connection-transport.ts
++++ b/b/src/renderer/src/web/runtime/client/web-runtime-connection-transport.ts
+@@ -206,7 +206,12 @@ export class WebRuntimeConnectionTransport {
+     let socket: WebSocket
+     try {
+       this.lifecycle.assertCurrent?.()
+-      socket = new WebSocket(withWebClientUpgradeMarker(this.connection.endpoint))
++      const endpoint=new URL(withWebClientUpgradeMarker(this.connection.endpoint))
++      const version=document.querySelector<HTMLMetaElement>('meta[name=team-release]')?.content
++      if (endpoint.origin!=='wss://'+location.host || endpoint.pathname!=='/' ||
++          !version || !/^[a-f0-9]{64}$/.test(version)) throw Error('Invalid Team target')
++      endpoint.searchParams.set('release',version)
++      socket = new WebSocket(endpoint)
+     } catch (error) {
+       this.requestRegistry.rejectAll(error instanceof Error ? error.message : String(error))
+       this.scheduleReconnect()
+diff --git a/b/src/renderer/src/web/team-call.ts b/b/src/renderer/src/web/team-call.ts
+new file mode 100644
+index 0000000..7d69d9e
+--- /dev/null
++++ b/b/src/renderer/src/web/team-call.ts
+@@ -0,0 +1,259 @@
++// Shared by the official Web preload and the Expo bridge. No message bodies or credentials in storage.
++import { prepareTeamText } from './team-tools'
++type Call = (method: string, params?: any, options?: any) => Promise<any>
++const pending = 'orca.team.pending.'
++const stop = (message: string) => ({
++  ok: false,
++  id: crypto.randomUUID(),
++  error: { code: 'forbidden', message }
++})
++let known = new Map<string, any>()
++const tell = (s: string) => window.dispatchEvent(new CustomEvent('team-notice', { detail: s }))
++function note(key: string, record: any) {
++  sessionStorage.setItem(key, JSON.stringify(record))
++}
++export async function reconcile(call: Call) {
++  for (const key of Object.keys(sessionStorage).filter((k) => k.startsWith(pending))) {
++    const { method, sessionId, id, worktree, itemId } = JSON.parse(sessionStorage.getItem(key)!)
++    try {
++      const found =
++        method === 'worktree.create'
++          ? (await call(method, { ...worktree, clientMutationReplayOnly: true })).result?.worktree
++              ?.id
++          : method === 'agentSession.send'
++            ? (await call('agentSession.sendRecorded', { sessionId, clientMessageId: id })).result
++                ?.recorded
++            : method === 'agentSession.create'
++              ? (await call('agentSession.history', { sessionId, direction: 'tail' })).ok
++              : method === 'agentSession.respondToApproval'
++                ? await call('agentSession.history', { sessionId, direction: 'tail' }).then(
++                    (r) => r.ok && r.result?.page?.actionablePromptIds?.includes(itemId) === false
++                  )
++                : false
++      if (found) {
++        sessionStorage.removeItem(key)
++        tell(
++          method === 'worktree.create'
++            ? '已找回工作区，请从列表进入。'
++            : '已找到会话记录，请查看原会话。'
++        )
++      } else tell('操作回执未确认，请先核对工作区及原会话。系统不会自动重发。')
++    } catch {
++      tell('暂时无法核对，请重新连接。')
++    }
++  }
++}
++function showSubscription(v: any) {
++  if (!v || typeof v !== 'object') return
++  if (typeof v.description === 'string' && v.description.startsWith('公司工具池 · '))
++    v.description = v.description.replace('公司工具池 · ', '公司订阅 · ')
++  Object.values(v).forEach(showSubscription)
++}
++
++export async function teamCall(raw: Call, method: string, p: any, opts?: any) {
++  if (['agentSession.modelCatalog','agentSession.options','agentSession.agents','bots.agentChoices'].includes(method)) {
++    const r = await raw(method,p,opts)
++    if (r.ok) showSubscription(r.result)
++    return r
++  }
++  if (method === 'bots.list') {
++    const r = await raw(method, p, opts)
++    if (r.ok && r.result?.bots) known = new Map(r.result.bots.map((b: any) => [b.id, b]))
++    return r
++  }
++  if (method === 'bots.create' && p.agent === 'claude' && p.permissionMode !== 'ask') {
++    if (!confirm('Team 的 Claude Bot 需要按需确认工具权限。使用此设置创建吗？'))
++      return stop('已取消创建。')
++    p = { ...p, permissionMode: 'ask' }
++  }
++  if (method === 'bots.update') {
++    const bot = known.get(p.botId)
++    if (!bot || bot.shareViewer) return stop('请由所有者刷新后编辑。')
++    if (p.updates.permissionMode !== undefined) {
++      if (p.updates.permissionMode !== 'ask') return stop('仅支持按需确认。')
++      if (!confirm('将「' + bot.name + '」永久保存为按需确认？'))
++        return stop('已取消，权限未改变。')
++    }
++    const r = await raw(
++      method,
++      { ...p, expectedUpdatedAt: p.expectedUpdatedAt ?? bot.updatedAt },
++      opts
++    )
++    if (r.ok) known.set(bot.id, r.result.bot)
++    return r
++  }
++  const owner = await confirmBotMode(raw, method, p)
++  if (owner?.denied) return stop(owner.denied)
++  if (owner?.saved) {
++    tell('已保存按需确认，正在提交原操作…')
++    try {
++      const response = await perform(raw, method, p, opts)
++      const accepted =
++        response.ok && response.result?.ok !== false && response.result?.retried !== false
++      tell(accepted ? '权限已保存，原请求已受理。' : '权限已保存，原操作未启动，请核对会话权限。')
++      return response
++    } catch (error) {
++      tell('权限已保存，启动结果未知，请检查主聊天。')
++      throw error
++    }
++  }
++  const response = await perform(raw, method, p, opts)
++  if (response.error?.code === 'forbidden' && owner?.checked)
++    tell('当前会话未获授权，请核对 Bot 和会话权限。')
++  return response
++}
++
++const botStarts = new Set([
++  'bots.chat.open',
++  'bots.chats.open',
++  'bots.session.start',
++  'bots.kickoff.retry'
++])
++const sessionStarts = new Set([
++  'agentSession.send',
++  'agentSession.setOption',
++  'agentSession.setTargetSelection',
++  'agentSession.continueInterrupted',
++  'agentSession.queuedMessageSend',
++  'agentSession.queuedMessagesResume',
++  'agentSession.restartResumable',
++  'agentSession.reveal'
++])
++const deciding = new Set<string>()
++async function confirmBotMode(
++  raw: Call,
++  method: string,
++  p: any
++): Promise<{ denied?: string; saved?: boolean; checked?: boolean } | undefined> {
++  const direct = botStarts.has(method)
++  if (!direct && !sessionStarts.has(method)) return
++  const list = await raw('bots.list')
++  if (!list.ok || !Array.isArray(list.result?.bots)) return { denied: '无法核对所有者，请刷新。' }
++  const id = p?.envelope?.sessionId ?? p?.sessionId
++  const selector = method === 'bots.chats.open' && p.bot ? p.bot : p?.botId
++  const b = list.result.bots.find((row: any) =>
++    direct
++      ? row.id === selector || (!!p.bot && row.name.toLowerCase() === p.bot.toLowerCase())
++      : !!id && row.chatSessionId === id
++  )
++  if (!b && !direct) return
++  if (!b || b.shareViewer) return { denied: '请由所有者操作。' }
++  if (b.agent !== 'claude' || b.permissionMode === 'ask') return { checked: true }
++  if (deciding.has(b.id)) return { denied: '权限变更正在确认中。' }
++  deciding.add(b.id)
++  try {
++    if (
++      !confirm(
++        '将「' + b.name + '」永久保存为按需确认，再尝试打开或运行？即使启动失败也保留此设置。'
++      )
++    ) {
++      tell('已取消，权限未改变，未启动。')
++      return { denied: '已取消，权限未改变。' }
++    }
++    const save = await raw('bots.update', {
++      botId: b.id,
++      expectedUpdatedAt: b.updatedAt,
++      updates: { permissionMode: 'ask' }
++    })
++    if (
++      !save.ok ||
++      save.result?.bot?.permissionMode !== 'ask' ||
++      save.result.bot.id !== b.id ||
++      save.result.bot.agent !== 'claude'
++    ) {
++      tell('权限保存失败或版本已变化，未启动。请刷新。')
++      return { denied: '保存失败或版本冲突。' }
++    }
++    known.set(b.id, save.result.bot)
++    return { saved: true }
++  } finally {
++    deciding.delete(b.id)
++  }
++}
++
++async function perform(raw: Call, method: string, p: any, opts?: any) {
++  if (method === 'repo.defaultCreateParent')
++    return { ok: true, id: crypto.randomUUID(), result: { parentPath: '/work' } }
++  if (method === 'files.browseServerDir' && (!p?.path || p.path === '~' || p.path === '/'))
++    p = { path: '/work' }
++  if (method === 'worktree.create') {
++    if (
++      p.setupDecision === 'run' ||
++      p.startupAgent ||
++      p.startupCommand ||
++      p.startupEnv ||
++      p.pushTarget ||
++      p.sparseCheckout
++    )
++      return stop('请创建空白工作区，再打开原生会话。')
++    const {
++      repo,
++      name,
++      nameWasGenerated,
++      displayName,
++      displayNameKind,
++      baseBranch,
++      comment,
++      clientMutationReplayOnly
++    } = p
++    p = {
++      repo: repo.startsWith('id:') ? repo : 'id:' + repo,
++      name,
++      nameWasGenerated,
++      displayName,
++      displayNameKind,
++      baseBranch,
++      comment,
++      clientMutationReplayOnly,
++      setupDecision: 'skip',
++      clientMutationId: p.clientMutationId ?? p.creationId ?? crypto.randomUUID()
++    }
++  }
++  if (
++    ![
++      'agentSession.send',
++      'agentSession.create',
++      'worktree.create',
++      'agentSession.respondToApproval'
++    ].includes(method) ||
++    p.clientMutationReplayOnly
++  )
++    return raw(method, p, opts)
++  const id = p.clientMutationId ?? p.envelope?.clientOperationId
++  if (!id) return stop('缺少操作标识。')
++  const sessionId = p.envelope?.sessionId
++  const key =
++    pending +
++    method +
++    '.' +
++    (sessionId ?? p.repo) +
++    '/' +
++    (method === 'worktree.create'
++      ? p.name
++      : method === 'agentSession.respondToApproval'
++        ? p.itemId
++        : id)
++  if (sessionStorage.getItem(key)) {
++    await reconcile(raw)
++    return stop('请求已提交，请先核对原会话。')
++  }
++  const worktree = method === 'worktree.create' ? p : undefined
++  const turn = await prepareTeamText(raw, method, p).catch(() => ({
++    error: '暂时无法连接工作台工具，请检查会话和网络。', cancel: undefined
++  }))
++  if (turn?.error) {
++    tell(turn.error)
++    return stop(turn.error)
++  }
++  note(key, { method, id, sessionId, worktree, itemId: p.itemId })
++  try {
++    const r = await raw(method, p, opts)
++    if (!r.ok || r.result?.ok === false || r.result?.replayed) void turn?.cancel?.()
++    sessionStorage.removeItem(key)
++    return r
++  } catch (e) {
++    tell('回执未确认，请核对原记录。')
++    await reconcile(raw)
++    throw e
++  }
++}
+diff --git a/b/src/renderer/src/web/team-entry.ts b/b/src/renderer/src/web/team-entry.ts
+new file mode 100644
+index 0000000..ffe7112
+--- /dev/null
++++ b/b/src/renderer/src/web/team-entry.ts
+@@ -0,0 +1,292 @@
++import {
++  requireActiveEnvironmentOrNull,
++  getClientForEnvironment,
++  closeActiveRuntimeClients,
++  subscribeWebRuntimeStatus
++} from './runtime/client/web-runtime-session'
++import { initWebDeviceKeySupport } from './runtime/security/web-device-key-support'
++import {
++  readPairingInputFromLocation,
++  clearPairingInputFromAddressBar,
++  decideWebPairingStartup,
++  parseWebPairingInput
++} from './pairing/web-pairing'
++import {
++  createStoredWebRuntimeEnvironment,
++  readStoredWebRuntimeEnvironment,
++  saveStoredWebRuntimeEnvironment,
++  getPreferredWebRuntimeConnection
++} from './pairing/web-runtime-environment'
++
++import { reconcile } from './team-call'
++let left = false
++window.addEventListener(
++  'pagehide',
++  () => {
++    left = true
++    closeActiveRuntimeClients()
++  },
++  { once: true }
++)
++window.addEventListener('pageshow', (e) => {
++  if (e.persisted) location.reload()
++})
++const bar = document.createElement('header')
++bar.id = 'team-status'
++const label = document.createElement('span')
++label.textContent = '正在连接…'
++const button = (text: string, fn: () => void) => {
++  const b = document.createElement('button')
++  b.textContent = text
++  b.onclick = fn
++  return b
++}
++const retry = button('重连', () => location.reload())
++const PORTAL = document.querySelector<HTMLMetaElement>('meta[name=team-portal]')!.content
++const portal = button('门户', () => location.assign(PORTAL))
++const path = location.pathname
++const mobile = path.includes('/mobile/')
++const swap = button(mobile ? '桌面版' : '手机版', () =>
++  location.assign(
++    path.replace(mobile ? '/mobile/' : '/desktop/', mobile ? '/desktop/' : '/mobile/')
++  )
++)
++// The personal workbench only links out. It cannot access subscription records.
++const manage = button(mobile ? '管理' : '管理后台', () => {
++  window.open(new URL('/admin/subscriptions',PORTAL).href,'_blank','noopener,noreferrer')
++})
++manage.title='公司管理后台 · 订阅账号'
++bar.append(label, retry, swap, manage, portal)
++document.body.prepend(bar)
++const notice = document.createElement('output')
++notice.style.cssText =
++  'position:fixed;z-index:99999;bottom:24px;left:5%;max-width:90%;background:#153654;padding:12px;border-radius:8px;color:white'
++let timer: number
++window.addEventListener('team-notice', (e) => {
++  notice.textContent = (e as CustomEvent).detail
++  document.body.append(notice)
++  clearTimeout(timer)
++  timer = window.setTimeout(() => notice.remove(), 7000)
++})
++export { bar, label, portal, retry, phase }
++function requireLocalEndpoint(endpoint: string) {
++  const url = new URL(endpoint)
++  if (
++    url.origin !== 'wss://' + location.host ||
++    url.username ||
++    url.password ||
++    url.pathname !== '/' ||
++    url.hash ||
++    !['', '?orca-client=web'].includes(url.search)
++  )
++    throw Error()
++}
++let phase = 'LINK'
++async function verifyLaunch(input: string) {
++  const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(input))
++  const proof = Array.from(new Uint8Array(bytes), (b) => b.toString(16).padStart(2, '0')).join('')
++  const r = await fetch('/web-index.html', {
++    cache: 'no-store',
++    credentials: 'same-origin',
++    redirect: 'error'
++  })
++  await r.text()
++  if (left || r.status !== 200 || r.headers.get('x-team-offer') !== proof) throw Error()
++}
++async function confirmChange() {
++  const root = document.getElementById('root')!
++  const box = document.createElement('section')
++  box.style.cssText =
++    'margin:24px auto;max-width:440px;padding:22px;background:white;border-radius:16px;line-height:1.6'
++  const title = document.createElement('h2')
++  title.textContent = '确认重新配对'
++  const info = document.createElement('p')
++  info.textContent =
++    '此工作台的服务器身份或地址已变化。仅在你刚从团队门户打开工作台，并确认此次变更时继续。将替换本浏览器中此工作台的旧配对。'
++  const ok = document.createElement('button')
++  ok.textContent = '确认重新配对'
++  ok.style.cssText =
++    'padding:14px;background:#164793;color:white;border:0;border-radius:10px;font-size:16px'
++  const cancel = document.createElement('button')
++  cancel.textContent = '取消并返回门户'
++  cancel.style.cssText = 'padding:14px;background:white;color:#164793;border:0;font-size:16px'
++  label.textContent = '等待确认'
++  retry.hidden = true
++  box.append(title, info, ok, cancel)
++  root.replaceChildren(box)
++  const accepted = await new Promise<boolean>((resolve) => {
++    const timer = setTimeout(() => resolve(false), 55000)
++    ok.onclick = (e) => {
++      if (e.isTrusted) {
++        clearTimeout(timer)
++        resolve(true)
++      }
++    }
++    cancel.onclick = () => {
++      clearTimeout(timer)
++      resolve(false)
++      location.assign(PORTAL)
++    }
++  })
++  box.remove()
++  retry.hidden = false
++  if (!accepted || left) throw Error()
++  label.textContent = '正在连接工作台…'
++}
++// WebSockets are closed by the gateway on revocation. Drop rendered data too.
++// Network errors leave the original reconnect path intact.
++function watchAdmission() {
++  let pending = false
++  const check = async () => {
++    if (left || pending) return
++    pending = true
++    try {
++      const r = await fetch('/web-index.html', { cache: 'no-store', redirect: 'error' })
++      if (left) return
++      const release = document.querySelector<HTMLMetaElement>('meta[name="team-release"]')?.content
++      if (
++        [401, 403, 409].includes(r.status) ||
++        (r.ok && release !== r.headers.get('x-team-release'))
++      ) {
++        left = true
++        closeActiveRuntimeClients()
++        const msg = document.createElement('p')
++        msg.textContent = '授权或工作台版本已变化，请从门户重新打开。'
++        document.body.replaceChildren(msg, portal)
++      }
++    } catch {
++    } finally {
++      pending = false
++    }
++  }
++  const off = subscribeWebRuntimeStatus((s) => {
++    if (s.verification === 'blocked' || s.transport === 'disconnected') void check()
++  })
++  window.addEventListener('online', check)
++  document.addEventListener('visibilitychange', () => {
++    if (!document.hidden) void check()
++  })
++  window.addEventListener('pagehide', off, { once: true })
++}
++export async function connect() {
++  const initialPairingInput = readPairingInputFromLocation(location)
++  const supplied = !!(location.search || location.hash)
++  clearPairingInputFromAddressBar()
++  if (location.protocol !== 'https:' || (supplied && !initialPairingInput)) throw Error()
++  phase = 'KEY'
++  await initWebDeviceKeySupport()
++  phase = 'STORAGE'
++  const storedEnvironment = readStoredWebRuntimeEnvironment()
++  let decision = decideWebPairingStartup({ initialPairingInput, storedEnvironment })
++  phase =
++    decision.kind === 'confirm-replace-saved-server'
++      ? 'IDENTITY'
++      : initialPairingInput
++        ? 'OFFER'
++        : 'SAVED'
++  if (decision.kind === 'confirm-replace-saved-server') {
++    const input = decision.initialPairingInput
++    const offer = parseWebPairingInput(input)
++    if (!storedEnvironment || offer?.scope !== 'runtime' || !offer.pairedDeviceId) throw Error()
++    requireLocalEndpoint(offer.endpoint)
++    phase = 'EXPIRED'
++    await verifyLaunch(input)
++    await confirmChange()
++    await verifyLaunch(input)
++    if (
++      left ||
++      JSON.stringify(readStoredWebRuntimeEnvironment()) !== JSON.stringify(storedEnvironment)
++    )
++      throw Error()
++    decision = { kind: 'auto-save-runtime-offer', offer }
++  }
++  if (decision.kind === 'auto-save-runtime-offer') {
++    requireLocalEndpoint(decision.offer.endpoint)
++    if (!initialPairingInput || !decision.offer.pairedDeviceId) throw Error()
++    await verifyLaunch(initialPairingInput)
++    phase = 'SAVE'
++    saveStoredWebRuntimeEnvironment(
++      createStoredWebRuntimeEnvironment({
++        name: 'Orca Team',
++        offer: decision.offer,
++        previousEnvironment: storedEnvironment
++      })
++    )
++  } else if (initialPairingInput || decision.kind !== 'use-stored-environment') throw Error()
++  phase = 'DEVICE'
++  const env = requireActiveEnvironmentOrNull()
++  if (!env) throw Error()
++  requireLocalEndpoint(getPreferredWebRuntimeConnection(env).endpoint)
++  phase = 'CHANNEL'
++  const remote = getClientForEnvironment(env)
++  if (!(await remote.call('status.get')).ok) throw Error()
++  phase = 'VIEW'
++  watchAdmission()
++  void reconcile(remote.call.bind(remote))
++  return remote
++}
++
++// Retain the existing server-side history scopes. Never create or impersonate a bot here.
++const archive = button('旧记录', async () => {
++  const dialog = document.createElement('dialog')
++  dialog.style.cssText =
++    'width:min(92vw,560px);max-height:78dvh;margin:auto;padding:20px;background:#fcfcfd;color:#182235;border-radius:16px;overflow:auto'
++  const title = document.createElement('h3')
++  title.textContent = '兼容文字历史 · 宿主文字服务 · 只读'
++  const body = document.createElement('div')
++  body.style.cssText = 'white-space:pre-wrap;overflow-wrap:anywhere'
++  const close = button('关闭', () => dialog.close())
++  dialog.append(close, title, body)
++  document.body.append(dialog)
++  dialog.onclose = () => dialog.remove()
++  dialog.showModal()
++  const read = async (space: string, id?: string) => {
++    const r = await fetch('/team/chat', {
++      method: 'POST',
++      headers: { 'content-type': 'application/json' },
++      body: JSON.stringify({ space, id, action: id ? 'load' : 'list' }),
++      redirect: 'error'
++    })
++    if (!r.ok) throw Error()
++    return r.json()
++  }
++  const fail = () => {
++    body.textContent = '无法读取旧记录，请重新打开。'
++  }
++  const list = async (space: string) => {
++    const rows = await read(space)
++    body.textContent = rows.length ? '' : '没有文字记录。'
++    for (const row of rows) {
++      const b = button(row.title + ' · ' + row.engine, async () => {
++        try {
++          const r = await read(space, row.id)
++          body.textContent = r.messages
++            .map((m: any) => (m.role === 'user' ? '我' : '文字服务') + ' · ' + m.content)
++            .join('\n\n')
++        } catch {
++          fail()
++        }
++      })
++      b.style.cssText = 'display:block;padding:10px;text-align:left'
++      body.append(b)
++    }
++  }
++  try {
++    const env = requireActiveEnvironmentOrNull()
++    if (!env) throw Error()
++    const scopes = document.createElement('select')
++    scopes.style.cssText = 'margin:12px 0;padding:6px'
++    scopes.add(new Option('大厅', 'lobby'))
++    const w = await getClientForEnvironment(env).call('worktree.ps')
++    for (const t of (w as any).result?.worktrees ?? [])
++      scopes.add(
++        new Option(t.displayName || t.branch || t.worktreeId, encodeURIComponent(t.worktreeId))
++      )
++    scopes.onchange = () => void list(scopes.value).catch(fail)
++    dialog.insertBefore(scopes, body)
++    await list('lobby')
++  } catch {
++    fail()
++  }
++})
++bar.insertBefore(archive, portal)
+diff --git a/b/src/renderer/src/web/team-restore.ts b/b/src/renderer/src/web/team-restore.ts
+new file mode 100644
+index 0000000..3fb687a
+--- /dev/null
++++ b/b/src/renderer/src/web/team-restore.ts
+@@ -0,0 +1,70 @@
++import { useAppStore } from '@/store'
++import { resolveWebSessionVisibleTabId } from '@/runtime/web-session-tabs-sync/navigation/web-session-focus-intent'
++import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
++import { activateStructuredAgentSessionTab } from '@/lib/agent-session/structured-agent-session-tab-activation'
++
++// Remember selectors, never a launch, message or command. Only resolve them in the same runtime.
++export function restoreSelection() {
++  const key = 'team.selection'
++  const saved = JSON.parse(sessionStorage.getItem(key) || 'null')
++  let waiting = !!saved
++  let activated = false
++  let last = ''
++  const cancel = () => {
++    waiting = false
++  }
++  window.addEventListener('pointerdown', cancel, { once: true, capture: true })
++  window.addEventListener('keydown', cancel, { once: true, capture: true })
++  const off = useAppStore.subscribe((state) => {
++    const active = state.activeWorktreeId
++    if (active && !waiting) {
++      const owner = state.activeWorkspaceKey ?? active
++      for (const id of new Set([owner, active])) {
++        const tabId = resolveWebSessionVisibleTabId(state, id)
++        const tab = state.unifiedTabsByWorktree[id]?.find((t) => t.id === tabId)
++        if (!tab) continue
++        const next = JSON.stringify({
++          worktree: active,
++          host: state.activeWorkspaceExecutionHostId,
++          tab: tab.id,
++          session: tab.contentType === 'agent-session' ? tab.entityId : undefined
++        })
++        if (next !== last) {
++          sessionStorage.setItem(key, next)
++          last = next
++        }
++        break
++      }
++    }
++    if (!waiting) return
++    const id = saved.worktree
++    if (!activated && state.getKnownWorktreeById(id, saved.host)) {
++      activated = true
++      queueMicrotask(() => {
++        if (waiting)
++          activateAndRevealWorkspace(id, {
++            executionHostId: saved.host,
++            providesInitialSurface: true
++          })
++      })
++      return
++    }
++    if (active !== id || state.activeWorkspaceExecutionHostId !== saved.host) return
++    for (const owner of new Set([state.activeWorkspaceKey ?? id, id])) {
++      const tab = state.unifiedTabsByWorktree[owner]?.find((t) =>
++        saved.session
++          ? t.contentType === 'agent-session' && t.entityId === saved.session
++          : t.id === saved.tab
++      )
++      if (!tab) continue
++      waiting = false
++      queueMicrotask(() => {
++        if (tab.contentType === 'agent-session')
++          activateStructuredAgentSessionTab({ worktreeId: owner, tabId: tab.id })
++        else useAppStore.getState().activateTab(tab.id, { worktreeId: owner, recordFocus: false })
++      })
++      break
++    }
++  })
++  window.addEventListener('pagehide', off, { once: true, capture: true })
++}
+diff --git a/b/src/renderer/src/web/team-tools.ts b/b/src/renderer/src/web/team-tools.ts
+new file mode 100644
+index 0000000..96bfb67
+--- /dev/null
++++ b/b/src/renderer/src/web/team-tools.ts
+@@ -0,0 +1,53 @@
++// Both WebRoot and the Expo host pass their normal user mutations here.
++// A model probe, a Bot kickoff, a terminal and a reconnect cannot buy a turn.
++type Call = (method: string, params?: any, options?: any) => Promise<any>
++type Agent = 'claude' | 'antigravity' | 'codex'
++const engines: Record<string, string> = {
++  'claude-sonnet-5-5': 'claude',
++  'gemini-4-neon-high': 'agy',
++  'gpt-6.2-sol': 'codex'
++}
++const release = () => document.querySelector<HTMLMetaElement>('meta[name=team-release]')?.content
++async function change(action: string, body: object) {
++  const response = await fetch('/team/turn', {
++    method: 'POST', credentials: 'same-origin', cache: 'no-store', redirect: 'error',
++    headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(8000),
++    body: JSON.stringify({ action, release: release(), ...body })
++  })
++  return response.status
++}
++
++export async function prepareTeamText(raw: Call, method: string, params: any) {
++  const msg = method === 'agentSession.create' ? params.firstMessage
++    : method === 'agentSession.send' ? params : null
++  if (!msg?.body || !release()) return
++  const session = params.envelope?.sessionId
++  const op = params.envelope?.clientOperationId
++  const pick = params.targetSelection
++  let agent: Agent = pick?.agent ?? params.agent ?? params.optionsAgent
++  let model = pick?.options?.model ?? msg.selection?.model ?? params.options?.model
++  if (!agent) {
++    const tabs = (await raw('session.tabs.listAll', {})).result?.snapshots ?? []
++    agent = tabs.flatMap((s: any) => s.tabs).find((t: any) =>
++      t.type === 'agent-session' && t.sessionId === session)?.agent
++  }
++  if (!model && !pick && method === 'agentSession.send' && !['claude', 'antigravity'].includes(agent)) {
++    const read = await raw('agentSession.options', { sessionId: session })
++    model = read.result?.current?.model
++  }
++  const engine = agent === 'claude' ? 'claude' : agent === 'antigravity' ? 'agy'
++    : Object.hasOwn(engines, model) ? engines[model] : null
++  // Local Codex/Qwen keeps the unmodified native path.
++  if (!engine) return
++  const { role, blocks, skills } = msg.body
++  if (!session || !op || role !== 'user' || skills?.length || !Array.isArray(blocks) ||
++      !blocks.length || blocks.some((b: any) => b.type !== 'text' || typeof b.text !== 'string'))
++    return { error: '云端工具只接收输入的文字。请移除附件与技能，或改用本地 Qwen。' }
++  const text = blocks.map(b => b.text).join('\n').replaceAll('\r\n', '\n').trim()
++  if (!text || text.length > 4000) return { error: '云端文字对话每次限 1 至 4000 字符。' }
++  const status = await change('prepare', { session, op, engine, text })
++  if (status !== 204)
++    return { error: status === 428 ? '当前服务未连接订阅，请联系公司管理员或选择本地 Qwen。' : status === 409 || status === 429
++      ? '工具请求正在处理或已提交，请先查看原会话。' : '无法确认工具权限，请从团队门户重新打开工作台。' }
++  return { cancel: () => change('cancel', { session, op }).catch(() => {}) }
++}
+diff --git a/a/src/shared/remote-runtime/pairing/pairing-device-admin-contract.ts b/b/src/shared/remote-runtime/pairing/pairing-device-admin-contract.ts
+index bc492a2..00e6a15 100644
+--- a/a/src/shared/remote-runtime/pairing/pairing-device-admin-contract.ts
++++ b/b/src/shared/remote-runtime/pairing/pairing-device-admin-contract.ts
+@@ -3,12 +3,45 @@ import { lazyZodSchema } from '../../schema/lazy-zod-schema'
+ import type { DeviceScope } from '../session-graph/runtime-session-contracts'
+ 
+ export const PAIRING_LIST_DEVICES_METHOD = 'pairing.listDevices'
++export const PAIRING_VERIFY_DEVICE_LINK_METHOD = 'pairing.verifyDeviceLink'
+ export const PAIRING_REVOKE_DEVICE_METHOD = 'pairing.revokeDevice'
+ 
+ export const PairingRevokeDeviceParamsSchema = lazyZodSchema(() =>
+   z.object({ deviceId: z.string().min(1).max(256) }).strict()
+ )
+ 
++const linkId = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/
++const requestId = /^[A-Za-z0-9_-]{1,128}$/
++
++export const PairingVerifyDeviceLinkParamsSchema = lazyZodSchema(() =>
++  z
++    .object({
++      invitation: z.string().regex(linkId),
++      device: z.string().regex(linkId),
++      requestId: z.string().regex(linkId),
++      statusRequestId: z.string().regex(requestId).optional()
++    })
++    .strict()
++)
++
++export type PairingVerifyDeviceLinkParams = {
++  invitation: string
++  device: string
++  requestId: string
++  statusRequestId?: string
++}
++
++export type PairingVerifyDeviceLinkResult = {
++  v: 2
++  requestId: string
++  linked: boolean
++  issuedHere: boolean
++  authenticated: boolean
++  revision: number | null
++  rootRevision: number | null
++  keyFingerprint: string | null
++}
++
+ export type PairingDeviceSummary = {
+   deviceId: string
+   name: string
+diff --git a/a/src/shared/rpc-contract/bots-lifecycle-params.ts b/b/src/shared/rpc-contract/bots-lifecycle-params.ts
+index e9baa1b..4ee61be 100644
+--- a/a/src/shared/rpc-contract/bots-lifecycle-params.ts
++++ b/b/src/shared/rpc-contract/bots-lifecycle-params.ts
+@@ -146,6 +146,7 @@ const BotMemberKeySchema = lazyZodSchema(() =>
+ export const BotUpdate = lazyZodSchema(() =>
+   z.object({
+     botId: requiredString('Missing bot id'),
++    expectedUpdatedAt: z.number().int().nonnegative().optional(),
+     updates: z
+       .object({
+         name: BotNameSchema.optional(),
+diff --git a/a/src/shared/rpc-contract/rpc-params-catalog.generated.ts b/b/src/shared/rpc-contract/rpc-params-catalog.generated.ts
+index fc3ca17..d634faa 100644
+--- a/a/src/shared/rpc-contract/rpc-params-catalog.generated.ts
++++ b/b/src/shared/rpc-contract/rpc-params-catalog.generated.ts
+@@ -84,7 +84,10 @@ import {
+   PairedDesktopRevokeMobileParamsSchema
+ } from '../remote-runtime/pairing/paired-desktop-mobile-offer-contract'
+ import { PairingCreateOfferParamsSchema } from '../remote-runtime/pairing/pairing-create-offer-contract'
+-import { PairingRevokeDeviceParamsSchema } from '../remote-runtime/pairing/pairing-device-admin-contract'
++import {
++  PairingRevokeDeviceParamsSchema,
++  PairingVerifyDeviceLinkParamsSchema
++} from '../remote-runtime/pairing/pairing-device-admin-contract'
+ import { PairingGetDirectEndpointsParamsSchema } from '../remote-runtime/pairing/pairing-direct-endpoints-contract'
+ import { ExchangePairingTicketParamsSchema } from '../remote-runtime/pairing/ticket-exchange-contract'
+ import {
+@@ -2326,6 +2329,7 @@ export const RPC_PARAMS_BY_METHOD = {
+   'pairing.provisionRelay': PairingProvisionRelayParamsSchema,
+   'pairing.registerDeviceKey': RegisterDeviceKeyParamsSchema,
+   'pairing.revokeDevice': PairingRevokeDeviceParamsSchema,
++  'pairing.verifyDeviceLink': PairingVerifyDeviceLinkParamsSchema,
+   'plugins.catalogAdd': PluginCatalogAddParams,
+   'plugins.catalogList': null,
+   'plugins.catalogRemove': PluginCatalogRemoveParams,
+diff --git a/b/src/shared/team-models.ts b/b/src/shared/team-models.ts
+new file mode 100644
+index 0000000..8bcafd0
+--- /dev/null
++++ b/b/src/shared/team-models.ts
+@@ -0,0 +1,19 @@
++// Scope Team's model and provider pickers to the installed text transports.
++// Full upstream mutations still validate workspace, record, fence and payload.
++const codex = new Set(['qwen4-35b-a3b-uncensored-fp8', 'gpt-6.2-sol',
++  'claude-sonnet-5-5', 'gemini-4-neon-high'])
++export function teamSelectionAllowed(method: string, params: any) {
++  if (!params?.envelope || typeof params.envelope.sessionId !== 'string') return false
++  if (method === 'agentSession.setOption')
++    return params.key === 'model' && codex.has(params.value)
++  if (method !== 'agentSession.setTargetSelection') return false
++  const t = params.targetSelection
++  if (t === null) return true
++  if (!t || !['claude', 'codex', 'antigravity'].includes(t.agent)) return false
++  if (t.permissionMode !== undefined && t.permissionMode !== 'ask' && t.permissionMode !== 'own') return false
++  if (t.options === undefined) return true
++  if (!t.options || Object.keys(t.options).some(k => k !== 'model')) return false
++  const model = t.options.model
++  return model === undefined || (t.agent === 'codex' ? codex.has(model) :
++    model === (t.agent === 'claude' ? 'claude-sonnet-5-5' : 'gemini-4-neon-high'))
++}

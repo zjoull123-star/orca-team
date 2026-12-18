@@ -1,0 +1,14 @@
+{
+  "name": "Orca",
+  "repository": "https://github.com/stablyai/orca",
+  "tag": "v1.4.310",
+  "commit": "7c936cc5dd3f0223d0841aba906aa9f738243b04",
+  "license": "MIT",
+  "sourceFiles": 38004,
+  "additions": 9,
+  "edits": 33,
+  "inputs": {
+    "orca-team-681f-source.tar.zst": "0b02a38e230eaff78f2f547db72ec3e9ea7ca2d1871b18dcac8224b3865a52f0",
+    "R2-aa369bb4-offline.tar.zst": "4f5c875a370d784d47234b5d5471d3a178d5911500cf6037072b21dc0b29b0f0"
+  }
+}

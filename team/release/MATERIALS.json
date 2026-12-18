@@ -1,0 +1,61 @@
+{
+  "candidate": {
+    "buildIdentity": "orca-team-device-link-v1.4.310-a28-managed-pg-lifecycle",
+    "imageArchiveSha256": "eac1138c7df61dd186e9f2fd6063f11e6d83554937451a3a38235876cd04c516",
+    "imagesJsonSha256": "def6ee86f07442c6fb1ea3a016aac16a9243d6fc46e88e37b01a02cd603e0fa4",
+    "native": {
+      "orcaVersion": "1.4.310",
+      "serverArchiveSha256": "18488907afc7d8ef655db05a0258ace2aa31f0682020c8e516804b09a923de5a",
+      "webBundleSha256": "595351731c17c589045b19cd18eedc08508c6826810aa705521edd6500f87e3d"
+    },
+    "nodeSha256": "b8f5804352b9aa4f85b08680b5f0f9d98b3fa1f8962ba6666b81bc9d4e1bc04d",
+    "offlinePublicMode": {
+      "defaultEnabled": false,
+      "externalInputs": true,
+      "externalModel": false,
+      "fixtureProtocolVersion": "1.8.0",
+      "fixtureSha256": "b041ed537d8d540365730ecd1daf61adeaa449345931ccc2c3bae904a9f4b1c0",
+      "image": "sha256:3b51c03f438cf0efdd5d135689a3e5e9e12f5ce6c6c3f5403c7224136d5ce2a9",
+      "mode": "offline-pi-synthetic",
+      "orcaVersion": "1.4.310",
+      "platform": "linux/arm64"
+    },
+    "platform": "linux/arm64",
+    "postgres": {
+      "id": "sha256:2108dbb856c681dee6811a0bba8d92fad8a84225f447599118e8275547fb32a3",
+      "reference": "docker.io/library/postgres@sha256:1eff563f6c868b9b433566e9f3cf6e5c79fbd3b95bf70ec7277d376cdbfc50d7",
+      "versionNumber": 170012
+    },
+    "postgresImage": "sha256:2108dbb856c681dee6811a0bba8d92fad8a84225f447599118e8275547fb32a3",
+    "realPublicProvider": {
+      "automaticPublication": false,
+      "defaultEnabled": false,
+      "externalInputs": true,
+      "mode": "real-openai-via-native-pi",
+      "offlinePiPreflight": true,
+      "pinnedUpstreamManifestSupported": true,
+      "tools": false
+    },
+    "releaseSha256": "d38c453d09ed142a0479c6161c12f877d4be9c1c9eed78656751f02b88fa53b3",
+    "teamImage": "sha256:ce30cd8f88074ec753440085bb0465a14867c9ffd9b1922a8e59e7c315dd40b7"
+  },
+  "rollback-reference": {
+    "imageArchiveSha256": "f67c0486cb17e310b738028d08408fabcdcff770f2c0a8d9f96ecd76afb8c2e0",
+    "imagesJsonSha256": "e2ed3663d12e0191b7748a1e25699ef08eec875c13f1ec8d47fde1b67ea722c5",
+    "native": {
+      "orcaVersion": "1.4.310",
+      "serverArchiveSha256": "3c4db457d32681cdebe6f675fc7b1e1f1e85ae5b5604d817b212c9fab49fac48",
+      "webBundleSha256": "cd2c0f4053179f1277d878aabec9477c80800c8246af6d88fa6c78fe462edf2e"
+    },
+    "nodeSha256": "b8f5804352b9aa4f85b08680b5f0f9d98b3fa1f8962ba6666b81bc9d4e1bc04d",
+    "platform": "linux/arm64",
+    "postgres": {
+      "id": "sha256:2108dbb856c681dee6811a0bba8d92fad8a84225f447599118e8275547fb32a3",
+      "reference": "docker.io/library/postgres@sha256:1eff563f6c868b9b433566e9f3cf6e5c79fbd3b95bf70ec7277d376cdbfc50d7",
+      "versionNumber": 170012
+    },
+    "postgresImage": "sha256:2108dbb856c681dee6811a0bba8d92fad8a84225f447599118e8275547fb32a3",
+    "releaseSha256": "3ffba1953ffa4c8c429cf98dfa44aa89bc2fc55e32cb88285566c1f42c04cb1a",
+    "teamImage": "sha256:e0e6a1d5fe54206f2b3da345eba07d1f5aff709574fcaf51877097133cd8bba4"
+  }
+}

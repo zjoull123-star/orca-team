@@ -1,0 +1,56 @@
+#!/bin/bash
+set -euo pipefail
+umask 077
+cd "$(dirname "$0")"
+unset PYTHONOPTIMIZE
+export PYTHONDONTWRITEBYTECODE=1
+: "${R2_PACKED:?}" "${N4_PROOF:?}" "${N4_DEPS:?}" "${N1_SOURCE:?}"
+export N4_PACKAGE="$N4_PROOF/lab"
+chrome=${N1_CHROME:-"$HOME/.cache/ms-playwright/chromium_headless_shell-1243/chrome-headless-shell-linux-arm64/chrome-headless-shell"}
+test -x "$chrome"
+python3 -IB prepare.py "$R2_PACKED" "$N4_PROOF" prepare
+root=$(mktemp -d /tmp/orca-n4.XXXXXXXX)
+echo "Isolated evidence directory $root"
+controller=
+finish_clients(){
+  if [[ -n $controller ]]; then
+    kill "$controller" 2>/dev/null || true
+    wait "$controller" || true
+  fi
+  if [[ -f "$root/data/postmaster.pid" ]]; then
+    python3 -B - "$root" <<'PY'
+import sys
+sys.path.insert(0,'../n4')
+from init import pg, Path
+root=Path(sys.argv[1])
+print(pg(root,'pg_ctl','-w','-D',root/'data','-m','fast','stop'))
+PY
+  fi
+}
+trap finish_clients EXIT
+python3 -B ../n4/init.py "$root"
+sterile=(env -i PATH=/usr/bin:/bin LANG=C.UTF-8 HOME="$root/home" TMPDIR="$root/tmp" N4_PACKAGE="$N4_PACKAGE")
+"${sterile[@]}" python3 -B controller.py "$root" >"$root/controller.log" 2>&1 &
+controller=$!
+for ((i=0;i<100;i++)); do
+  if [[ -S $root/workspace/state/native/control/controller.sock ]]; then break; fi
+  kill -0 "$controller"
+  sleep 0.1
+done
+test -S "$root/workspace/state/native/control/controller.sock"
+"${sterile[@]}" N1_CHROME="$chrome" N4_DEPS="$N4_DEPS" N4_PROOF="$N4_PROOF" \
+  "$N4_PACKAGE/program/node/bin/node" connect.mjs "$root"
+python3 -IB prepare.py "$R2_PACKED" "$N4_PROOF" check
+python3 -B - "$root" <<'PY'
+from pathlib import Path
+import sys,subprocess
+from hashlib import sha256
+sys.path.insert(0,'../n4')
+from init import sql
+from pg_offline import FENCE
+root=Path(sys.argv[1])
+scope=sha256(str(root/'workspace/state/native').encode()).hexdigest()
+assert not subprocess.check_output(['docker','ps','-aq','--filter','label=orca-team.personal.scope='+scope]).strip()
+assert sql(root,FENCE).strip()=='t'
+print('PASS isolated clients retired and scoped containers empty')
+PY

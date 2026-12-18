@@ -1,0 +1,8 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+f=lab/program/services/access-gateway/postgres-gateway.mjs
+sed -i "s/server.listen(port, '127.0.0.1')/server.listen(port, '127.0.0.2')/" "$f"
+grep -qF "server.listen(port, '127.0.0.2')" "$f"
+sed -i 's/@SLOT1@/alice/g;s/@SLOT2@/bravo/g' lab/web03/edge/pilots.mjs
+cp -p bridge/* lab/program/orca/bin/

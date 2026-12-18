@@ -1,0 +1,14 @@
+{
+  "personal": [
+    "bin/r2_schema.py",
+    "packages/orca-adapter/member-qwen.mjs",
+    "packages/orca-adapter/project-qwen.mjs",
+    "services/access-gateway/draft-assistant.mjs",
+    "services/access-gateway/project-code.mjs",
+    "services/runtime-manager/project-git.py",
+    "services/team-api/postgres/r2-accounts.sql",
+    "services/team-api/postgres/r2-code.sql",
+    "services/team-api/postgres/r2-public-input.sql"
+  ],
+  "project": []
+}

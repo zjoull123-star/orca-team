@@ -1,0 +1,45 @@
+"""Isolated N1 only. Create one socket-only PG cluster, TLS identity and local source."""
+import os,sys,subprocess as sp,json,re
+from pathlib import Path
+from uuid import uuid4
+os.umask(0o077)
+base=Path(__file__).resolve().parents[1]
+lab=base.parent/'.lab'
+program=base/'lab/program'
+sys.path.insert(0,str(program/'bin'))
+from pg_first_install import ROLES,SCHEMAS,receipt_setup
+from pg_offline import RUNTIME_ROLES
+
+def pg(root,*args,input=None):
+    env={'PATH':'/usr/bin:/bin','LANG':'C','HOME':str(root),
+         'LD_LIBRARY_PATH':str(lab/'pg/usr/lib/aarch64-linux-gnu')}
+    return sp.run([lab/'pg/usr/lib/postgresql/17/bin'/args[0],*args[1:]],env=env,
+                  input=input,text=True,check=True,stdout=sp.PIPE).stdout
+
+def sql(root,body,db='n1'):
+    return pg(root,'psql','-XqAt','-h',root,'-p','55427','-U','postgres','-d',db,'-v','ON_ERROR_STOP=1',input=body)
+
+def init(root):
+    assert re.fullmatch(r'/tmp/orca-n3\.[a-zA-Z0-9]{8}',str(root)) and root.resolve()==root and not list(root.iterdir())
+    assert root.stat().st_uid==os.getuid() and root.stat().st_mode & 0o077 == 0
+    (root/'home').mkdir()
+    (root/'tmp').mkdir()
+    pg(root,'initdb','-D',root/'data','-L',lab/'pg/usr/share/postgresql/17','-U','postgres',
+       '--no-locale','-E','UTF8','-A','trust')
+    pg(root,'pg_ctl','-w','-D',root/'data','-l',root/'postgres.log','-o',f"-k {root} -p 55427 -h '' -c log_min_error_statement=panic",'start')
+    sql(root,'CREATE DATABASE n1;', 'postgres')
+    sql(root,'\n'.join(f"CREATE ROLE {r} {'LOGIN' if r in RUNTIME_ROLES else 'NOLOGIN'} NOINHERIT NOSUPERUSER NOBYPASSRLS;" for r in ROLES))
+    for schema in SCHEMAS:
+        print(schema,flush=True)
+        sql(root,(program/f'services/team-api/postgres/{schema}.sql').read_text())
+    sql(root,receipt_setup(program/'services/team-api/postgres'))
+    sp.run(['openssl','req','-x509','-newkey','rsa:2048','-days','1','-nodes','-subj','/CN=portal.team.test',
+       '-addext','subjectAltName=DNS:portal.team.test,DNS:*.team.test','-keyout',root/'key','-out',root/'cert'],check=True,stderr=sp.DEVNULL)
+    org=str(uuid4())
+    pin='75a1cf9b7277312d9763dd5209579d492603bfe0'
+    ws=root/'workspace'
+    for folder in ['state/native','state/project-repositories','in']:
+        (ws/folder).mkdir(parents=True)
+    (root/'org').write_text(org)
+    print('schema ready')
+if __name__=='__main__': init(Path(sys.argv[1]))

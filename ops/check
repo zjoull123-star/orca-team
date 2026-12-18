@@ -1,0 +1,90 @@
+#!/bin/bash
+set -euo pipefail
+umask 077
+cd "$(dirname "$0")/.."
+previous=$(cat state/previous)
+[[ "$previous" =~ ^/home/orca/\.ot-cli\.[a-zA-Z0-9]{8}$ ]]
+baseline=$(cat state/baseline)
+members=$(cat state/members)
+package=$PWD
+work=$(cat state/parent)
+bash ops/preflight
+cd "$(cat state/project-root)"
+personal=$(cat deploy/personal)
+units=$HOME/.config/systemd/user
+cmp deploy/30-projects.conf "$units/orca-r2-test-site.service.d/30-projects.conf"
+cmp "$package/rollout/80-accounts.conf" "$units/orca-r2-test-site.service.d/80-accounts.conf"
+cmp "$work/rollout/70-work.conf" "$units/orca-r2-test-site.service.d/70-work.conf"
+cmp "$members/rollout/60-members.conf" "$units/orca-r2-test-site.service.d/60-members.conf"
+cmp "$members/rollout/60-controller.conf" "$units/orca-r2-project-controller.service.d/60-controller.conf"
+systemctl --user show -p ExecStart --value orca-r2-project-controller | grep -Fq "$members/ops/controller.py"
+cmp "$baseline/rollout/50-direct.conf" "$units/orca-r2-test-site.service.d/50-direct.conf"
+cmp "$previous/rollout/40-tools.conf" "$units/orca-r2-test-site.service.d/40-tools.conf"
+systemctl --user show -p ExecStart --value orca-r2-test-site |grep -Fq "$package/src/gbos.mjs"
+for part in store controller git;do
+ unit="orca-r2-project-$part.service"
+ cmp "deploy/$unit" "$units/$unit"
+ systemctl --user is-active --quiet "$unit"
+ [[ $(systemctl --user is-enabled "$unit") == enabled ]]
+done
+sha256sum -c --quiet SITE-SHA256SUMS
+/bin/bash service preflight
+/usr/bin/python3 -IB "$package/ops/project-container.py"
+/usr/bin/python3 -IB - "$personal" "$package/state/roster.json" <<'PY'
+from pathlib import Path
+import sys,subprocess as sp,time,hashlib,json,stat,os,re
+parent=Path(sys.argv[1])
+root=Path.cwd()
+def show(*args):
+    return sp.check_output(['systemctl','--user','show','orca-r2-test-site','--value',*args],text=True).strip()
+def require(ok):
+    if not ok:raise RuntimeError('R2 site check refused')
+def sql(folder,cmd):
+    return sp.run(['/bin/bash','pg.sh','sql'],cwd=folder,input=cmd,text=True,stdout=sp.PIPE,check=True).stdout.strip()
+binding=json.loads((root/'conf/binding.json').read_bytes())
+require(all((parent/'conf'/k).read_text().strip()==binding[k] for k in ['org','actor']))
+require(hashlib.sha256((parent/'release/program/SHA256.json').read_bytes()).hexdigest()==json.loads((root/'source-freeze.json').read_bytes())['parent'])
+pid=show('-p','MainPID')
+require(pid.isdecimal() and int(pid)>1)
+def owned(port):
+    lines=sp.check_output(['ss','-Hltnp','sport = :'+str(port)],text=True).splitlines()
+    ours=[l for l in lines if 'pid='+pid+',' in l]
+    return len(ours)==1 and '127.0.0.1:'+str(port) in ours[0]
+for i in range(70):
+    if owned(8443) and owned(8543) and (root/'private/project-auth.sock').is_socket() and (parent/'private/gbos.sock').is_socket():break
+    time.sleep(.5)
+else: raise RuntimeError('Both private gateways must be ready')
+require(show('-p','MainPID')==pid and show('-p','ActiveState')=='active')
+gen=json.loads((parent/'conf/directory-binding.json').read_bytes())['generation']
+for sock in [parent/'state/native/links'/gen/'team-cli.sock',parent/'state/native/links'/gen/'team-model.sock',root/'private/project-auth.sock', parent/'private/gbos.sock', parent/'private/gbos-auth.sock']:
+    # The original Python Qwen relay binds under umask 0077. The node listeners
+    # all use 0177. Neither permits access to the group or other accounts.
+    mode=0o700 if sock.name=='team-model.sock' else 0o600
+    require(sock.is_socket() and sock.resolve()==sock and sock.stat().st_uid==os.getuid())
+    if stat.S_IMODE(sock.stat().st_mode)!=mode:raise RuntimeError('Private endpoint mode differs: '+sock.name)
+require(sql(parent,"SELECT count(*)=1 AND bool_and(NOT admin AND enabled AND name='owner01') FROM team.portal_accounts JOIN team.org_users USING(org,actor);")=='t')
+roster=json.loads(Path(sys.argv[2]).read_bytes())
+require(roster['project']==binding['project'] and roster['org']==binding['org'])
+expected={r['actor']:r['name'] for r in roster['members']}
+actual=json.loads(sql(root,"SELECT json_object_agg(actor,name) FROM team.portal_accounts JOIN team.org_users USING(org,actor) WHERE enabled AND NOT admin;"))
+require(expected==actual and len(actual)==int(sql(root,'SELECT count(*) FROM team.portal_accounts;')))
+members=json.loads(sql(root,"SELECT json_object_agg(m.actor,json_build_array(m.role,m.portal_lead,m.portal_revision::text)) FROM team.memberships m JOIN team.public_ai_profiles p ON p.org=m.org AND p.project=m.space WHERE m.role<>'revoked' AND p.enabled;"))
+require(set(members)==set(expected) and members[binding['actor']][:2]==['writer',True])
+p=roster['pool']
+require('seats' not in roster and p['mode']=='project-text' and all(p[k]==roster[k] for k in ('org','project')))
+require(sorted(p['engines'])==['agy','claude','codex','qwen'])
+require(len(members)==2 and all(m[:2]==['writer',actor==binding['actor']] for actor,m in members.items()))
+require(sql(root,"SELECT count(*) FROM team.memberships;")=='2')
+require(sql(root,"SELECT count(*) FROM team.spaces WHERE kind='personal';")=='0')
+print('Project members match. One designated subscription administrator and one ordinary writer. No database administrator added.')
+require(sql(root,"SELECT count(*) FROM team.project_tasks;").isdigit())
+require(sql(parent,"SELECT count(*) FROM team.runtimes WHERE state='ready';")=='1')
+print('Matched the enrolled team, company subscription route, original personal workspace and both loopback gateways.')
+PY
+python3 -IB "$work/ops/runtime.py" verify next
+python3 -IB "$package/ops/observe.py" online
+if [[ ${1:-all} == local ]]; then
+    python3 -IB "$personal/checks/entry.py" private tunnel
+else
+    "$personal/status"
+fi

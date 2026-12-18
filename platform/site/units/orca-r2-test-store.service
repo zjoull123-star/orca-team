@@ -1,0 +1,17 @@
+[Unit]
+Description=Orca Team R2 test | Local PostgreSQL 17
+StartLimitIntervalSec=0
+[Service]
+WorkingDirectory=/home/orca/.ot28-EXAMPLE0
+UMask=0077
+NoNewPrivileges=yes
+LimitCORE=0
+KillSignal=SIGINT
+ExecStart=/usr/bin/env -i PATH=/usr/bin:/bin LANG=C.UTF-8 HOME=/home/orca/.ot28-EXAMPLE0/home TMPDIR=/home/orca/.ot28-EXAMPLE0/tmp XDG_RUNTIME_DIR=%t PYTHONDONTWRITEBYTECODE=1 /bin/bash /home/orca/.ot28-EXAMPLE0/pg.sh start
+Restart=on-failure
+RestartSec=10s
+TimeoutStopSec=70s
+StandardOutput=append:/home/orca/.ot28-EXAMPLE0/logs/store.log
+StandardError=append:/home/orca/.ot28-EXAMPLE0/logs/store.log
+[Install]
+WantedBy=default.target

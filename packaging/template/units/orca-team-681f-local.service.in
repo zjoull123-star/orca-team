@@ -1,0 +1,9 @@
+[Unit]
+Description=Team private VM launcher (template for transient supervisor)
+[Service]
+Type=forking
+UMask=0077
+PIDFile=@ROOT@/vm/qemu.pid
+ExecStart=@ROOT@/ops/start-vm
+Restart=no
+LimitCORE=0

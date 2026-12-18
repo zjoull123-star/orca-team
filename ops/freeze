@@ -1,0 +1,14 @@
+#!/bin/bash
+set -euo pipefail
+umask 077
+cd "$(dirname "$0")/.."
+test ! -e rollout/SHA256SUMS
+for f in src/*.mjs native/account-runtime/service.cjs; do team/program/node/bin/node --check "$f"; done
+for f in ops/{check,freeze,switch,preflight};do bash -n "$f";done
+test -x src/agy-guard
+test -z "$(find src ops team/web03 stage native/accounts native/account-runtime -not -type d -not -type f -print -quit)"
+python3 -IB ops/check-bundle.py
+python3 -IB ops/pin-team.py verify
+(set -C; (find src ops team/web03 stage native/accounts native/account-runtime -type f -print0; printf '%s\0' state/{parent,project-root,identity.sha256,child-program,roster.json,previous,baseline,members} rollout/80-accounts.conf) | LC_ALL=C sort -z | xargs -0 sha256sum > rollout/SHA256SUMS)
+sha256sum rollout/SHA256SUMS
+bash ops/preflight

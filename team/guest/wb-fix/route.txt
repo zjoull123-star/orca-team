@@ -1,0 +1,5 @@
+def owned(p):
+ try:
+  paths=(p.parent.parent,p.parent,p)
+  return all(i.resolve()==i and i.stat().st_uid==1000 and not i.stat().st_mode&0o077 for i in paths) and p.is_socket()
+ except OSError:return False

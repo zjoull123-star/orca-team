@@ -1,0 +1,63 @@
+#!/tools/bin/node
+// Claude Code structured stream adapter for authenticated, text-only Team turns.
+;(async()=>{
+ const {createInterface}=await import('node:readline')
+ const {randomUUID}=await import('node:crypto')
+ const {models,ask,errors}=await import('./drivers.mjs')
+ const args=process.argv.slice(2)
+ const flag=name=>args.find(s=>s.startsWith(name+'='))?.slice(name.length+1)??(args.includes(name)?args[args.indexOf(name)+1]:undefined)
+ const out=message=>console.log(JSON.stringify(message))
+ if(args.includes('--version')||args.includes('-v'))return console.log('2.1.339 (Claude Code · GBOS text bridge)')
+ if(args.includes('--help'))return console.log('--permission-mode --input-format --output-format --replay-user-messages --include-partial-messages')
+ if(flag('--input-format')!=='stream-json'||flag('--output-format')!=='stream-json'){
+  console.error('请使用工作台的 Claude Code 文字会话。');process.exitCode=2;return
+ }
+ const id=flag('--session-id')??flag('--resume')??randomUUID()
+ const model=models.claude.id
+ const mode='default'
+ const catalog={models:[
+   {value:model,resolvedModel:model,displayName:models.claude.label,description:'公司工具池 · 文字',supportsEffort:false,supportsFastMode:false},
+   {value:'default',resolvedModel:model,displayName:models.claude.label,supportsEffort:false,supportsFastMode:false}
+ ]}
+ const settings={effective:{model,fastMode:false},applied:{model}}
+ const requested=flag('--model')
+ if(requested&&![model,'sonnet','default'].includes(requested)){
+  console.error('此工作台仅配置了 Sonnet 5.5。');process.exitCode=2;return
+ }
+ const frame=value=>out({uuid:randomUUID(),session_id:id,...value})
+ const result=(error,text,duration)=>frame({type:'result',subtype:error?'error_during_execution':'success',
+   is_error:error,...(error?{errors:[text]}:{result:text}),duration_ms:duration,num_turns:1,permission_denials:[],stop_reason:error?null:'end_turn'})
+ let active
+ async function send(msg){
+  const start=Date.now()
+  const controller=active=new AbortController()
+  try{
+   frame({type:'system',subtype:'init',permissionMode:mode,model,tools:[],mcp_servers:[],cwd:process.cwd(),slash_commands:[],apiKeySource:'none'})
+   if(args.includes('--replay-user-messages'))frame({...msg,parent_tool_use_id:null,isReplay:true})
+   const text=await ask('claude',msg.message?.content,controller.signal)
+   if(controller.signal.aborted)return
+   frame({type:'assistant',message:{id:'msg_'+randomUUID(),type:'message',role:'assistant',model,content:[{type:'text',text}],stop_reason:'end_turn',stop_sequence:null},parent_tool_use_id:null})
+   result(false,text,Date.now()-start)
+  }catch(e){result(true,Object.values(errors).includes(e.message)?e.message:errors.unknown,Date.now()-start)}
+  finally{if(active===controller)active=null}
+ }
+ for await(const line of createInterface({input:process.stdin,crlfDelay:Infinity})){
+  const msg=JSON.parse(line)
+  if(msg.type==='control_request'){
+   const q=msg.request
+   const reply=body=>out({type:'control_response',response:{request_id:msg.request_id,...body}})
+   if(q.subtype==='interrupt')active?.abort()
+   if((q.subtype==='set_permission_mode'&&q.mode!==mode)||
+      (q.subtype==='set_model'&&![model,'sonnet','default',null].includes(q.model))){
+    reply({subtype:'error',error:'仅支持公司配置的 Sonnet 文字会话。'});continue
+   }
+   const response=q.subtype==='initialize'?{commands:[],agents:[],...catalog,account:{apiProvider:'gbos-team'},output_style:'default',available_output_styles:['default'],current_permission_mode:mode}:
+     q.subtype==='list_models'?catalog:q.subtype==='get_settings'?settings:{}
+   reply({subtype:'success',response})
+  }else if(msg.type==='user'){
+   if(active)result(true,errors.busy,0)
+   else void send(msg)
+  }
+ }
+ active?.abort()
+})().catch(()=>{process.exitCode=1})

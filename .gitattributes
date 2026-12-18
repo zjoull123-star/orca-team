@@ -1,0 +1,19 @@
+# Preserve content-addressed assets and vendor patch bytes.
+* -text
+*.md text eol=lf
+*.sh text eol=lf
+*.py text eol=lf
+*.mjs text eol=lf
+*.sql text eol=lf
+*.patch -text
+*.png binary
+*.jpg binary
+*.gif binary
+*.webp binary
+*.woff2 binary
+*.mp3 binary
+native/upstream/** linguist-vendored
+native/upstream/src/main/**/team-*.ts linguist-vendored=false
+native/upstream/src/renderer/**/team-*.ts linguist-vendored=false
+native/upstream/src/shared/**/team-*.ts linguist-vendored=false
+build/*.json linguist-generated=true

@@ -1,0 +1,255 @@
+#!/usr/bin/python3
+"""Orca Team owner-only control on @HOST@."""
+import argparse
+import base64
+import fcntl
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import resource
+import socket
+import socketserver
+import stat
+import subprocess
+import sys
+import termios
+import time
+from threading import Thread
+
+ROOT = Path("@ROOT@")
+VM = ROOT / "vm"
+PIN = "b37bb49cac3f7f06b414b5a7bce144b2e4bc51fb5052e50b034dbd5717f3c73d"
+PORTAL = "https://portal.team.test:8443/"
+INSTALL_ATTEMPT = ROOT / ".install-unconfirmed"
+sys.path.insert(0, str(ROOT / "ops"))
+from relay import Server, copy_stream
+
+
+class Refusal(Exception):
+    pass
+
+
+def owned_check():
+    st = ROOT.lstat()
+    if (Path(__file__).resolve() != ROOT / "teamctl" or socket.gethostname().split(".")[0] != "@HOST@"
+            or not stat.S_ISDIR(st.st_mode) or st.st_uid != os.getuid() or os.getuid() != @UID@
+            or stat.S_IMODE(st.st_mode) != 0o700):
+        raise Refusal("这条命令只能由专用目录属主在 681f 本机运行。")
+    approved = ROOT / "approved.json"
+    if approved.is_symlink() or hashlib.sha256(approved.read_bytes()).hexdigest() != PIN:
+        raise Refusal("批准摘要不匹配。")
+
+
+def qmp(*names):
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as connection:
+        connection.settimeout(4)
+        connection.connect(str(VM / "qmp.sock"))
+        with connection.makefile("rwb") as wire:
+            if "QMP" not in json.loads(wire.readline()):
+                raise Refusal("专用来宾的 QMP 身份未确认。")
+            answers = {}
+            for name in ("qmp_capabilities", *names):
+                wire.write(json.dumps({"execute": name, "id": name}).encode() + b"\n")
+                wire.flush()
+                while True:
+                    value = json.loads(wire.readline())
+                    if value.get("id") == name:
+                        answers[name] = value["return"]
+                        break
+            return answers
+
+
+def guest(action, password=None, timeout=20):
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as connection:
+        connection.settimeout(timeout)
+        connection.connect(str(VM / "control.sock"))
+        # Allow the guest's virtio port to observe the new peer before writing.
+        time.sleep(0.5)
+        fields = {"action": action}
+        if password is not None:
+            fields["password"] = base64.b64encode(password).decode("ascii")
+        wire = json.dumps(fields, separators=(",", ":")).encode() + b"\n"
+        fields.clear()
+        connection.sendall(wire)
+        del wire
+        with connection.makefile("rb") as stream:
+            response = json.loads(stream.readline(4096))
+        if "error" in response:
+            kinds = {"initialization-not-finished", "invalid-password-format",
+                     "target-not-empty-or-requires-inspection", "installer-stopped-check-state",
+                     "unexpected-install-receipt", "installed-receipt-unconfirmed",
+                     "guest-precheck-or-command-failed", "unrecognized-command"}
+            kind = response["error"]
+            raise Refusal("来宾拒绝操作（" + (kind if kind in kinds else "unknown-result") + "）。先用 status 核对状态。")
+        return response
+
+
+def need_guest():
+    state = qmp("query-kvm", "query-status")
+    if not state["query-kvm"]["enabled"] or not state["query-status"]["running"]:
+        raise Refusal("专用 KVM 来宾未运行。")
+    return guest("status")
+
+
+def read_password():
+    if not sys.stdin.isatty() or not sys.stdout.isatty():
+        raise Refusal("请在本机私有终端直接运行 install。终端必须具备无回显输入。")
+    with open("/dev/tty", "r+b", buffering=0) as tty:
+        fd = tty.fileno()
+        original = termios.tcgetattr(fd)
+        private = termios.tcgetattr(fd)
+        private[3] &= ~termios.ECHO
+        termios.tcsetattr(fd, termios.TCSAFLUSH, private)
+        try:
+            tty.write("输入新管理员密码（至少 12 个字符，UTF-8 最多 256 字节）\n> ".encode())
+            first = tty.readline(258)
+            tty.write("\n再次输入新管理员密码\n> ".encode())
+            second = tty.readline(258)
+        finally:
+            termios.tcsetattr(fd, termios.TCSAFLUSH, original)
+            tty.write(b"\n")
+    if first != second or not first.endswith(b"\n"):
+        raise Refusal("两次输入不一致或超出输入上限。安装器尚未运行。")
+    password = first[:-1]
+    try:
+        text = password.decode("utf-8")
+        if len(text.encode("utf-16-le")) // 2 < 12 or len(password) > 256 or any(x in password for x in (b"\r", b"\0")):
+            raise ValueError
+    except (ValueError, UnicodeError):
+        raise Refusal("新密码不满足安装器要求。安装器尚未运行。") from None
+    return password
+
+
+def initialize():
+    if INSTALL_ATTEMPT.exists():
+        raise Refusal("已有一次初始化提交未确认。请核对 status 和安装回执。")
+    phase = need_guest()
+    if phase["phase"] != "awaiting-password" or phase["containers"] or phase["volumes"]:
+        raise Refusal("专用目标已有数据或需要检查。初始化未继续。")
+    password = read_password()
+    try:
+        with INSTALL_ATTEMPT.open("x") as marker:
+            marker.write("first-install-request-awaiting-receipt\n")
+            marker.flush()
+            os.fsync(marker.fileno())
+        receipt = guest("install", password, timeout=315)
+    finally:
+        del password
+    if receipt != {"installed": True, "initializationClosed": True, "portalOpened": False}:
+        raise Refusal("初始化回执无法确认。请先核对状态。")
+    INSTALL_ATTEMPT.unlink()
+    print(json.dumps(receipt, sort_keys=True))
+    print("已关闭初始化。运行 teamctl portal-start 打开本地门户。")
+
+
+AUTHORITY = re.compile(rb"(?:portal|w-[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})\.team\.test:8443")
+
+
+class BrowserProxy(socketserver.BaseRequestHandler):
+    def handle(self):
+        try:
+            self.request.settimeout(7)
+            request = bytearray()
+            while b"\r\n\r\n" not in request and len(request) < 8192:
+                incoming = self.request.recv(4096)
+                if not incoming:
+                    return
+                request.extend(incoming)
+            head, boundary, extra = request.partition(b"\r\n\r\n")
+            first = head.split(b"\r\n", 1)[0].split(b" ")
+            if (not boundary or len(head) > 8192 or len(first) != 3 or first[0] != b"CONNECT"
+                    or not AUTHORITY.fullmatch(first[1]) or first[2] not in (b"HTTP/1.0", b"HTTP/1.1")):
+                self.request.sendall(b"HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+                return
+            with socket.create_connection(("127.0.0.1", 18444), timeout=7) as target:
+                self.request.sendall(b"HTTP/1.1 200 Connection Established\r\n\r\n")
+                if extra:
+                    target.sendall(extra)
+                self.request.settimeout(None)
+                target.settimeout(None)
+                copy_stream(self.request, target)
+        except OSError:
+            return
+
+
+def open_browser():
+    ready = need_guest()
+    if not ready["portalReady"]:
+        raise Refusal("门户尚未启动。请先运行 teamctl portal-start。")
+    certificate = VM / "out/portal-public.pem"
+    if certificate.is_symlink() or hashlib.sha256(certificate.read_bytes()).hexdigest() != ready["certificateSha256"]:
+        raise Refusal("来宾 TLS 证书摘要无法确认。")
+    public = subprocess.check_output(["/usr/bin/openssl", "x509", "-in", str(certificate), "-pubkey", "-noout"])
+    binding = subprocess.check_output(["/usr/bin/openssl", "pkey", "-pubin", "-outform", "DER"], input=public)
+    spki = base64.b64encode(hashlib.sha256(binding).digest()).decode("ascii")
+    with Server(("127.0.0.1", 18443), BrowserProxy) as server:
+        Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            browser = [
+                "/usr/bin/google-chrome", "--incognito", "--no-first-run", "--no-default-browser-check",
+                "--disable-background-networking", "--disable-sync", "--disable-quic",
+                "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
+                "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost",
+                "--proxy-server=http://127.0.0.1:18443", "--proxy-bypass-list=<-loopback>",
+                "--ignore-certificate-errors-spki-list=" + spki,
+                "--user-data-dir=" + str(ROOT / "browser-profile"),
+                PORTAL,
+            ]
+            return subprocess.run(browser, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                  stderr=subprocess.DEVNULL).returncode
+        finally:
+            server.shutdown()
+
+
+def stop_vm():
+    # Poweroff lets systemd stop the managed portal before Docker and sync the persistent disk.
+    owned_pid = int((VM / "qemu.pid").read_text())
+    args = Path(f"/proc/{owned_pid}/cmdline").read_bytes().split(b"\0")
+    if os.fsencode("unix:" + str(VM / "qmp.sock") + ",server=on,wait=off") not in args:
+        raise Refusal("待关机的 QEMU 进程不属于这个来宾。")
+    if guest("poweroff") != {"accepted": True}:
+        raise Refusal("未收到正常关机回执。")
+    end = time.monotonic() + 150
+    while (VM / "qemu.pid").exists() and time.monotonic() < end:
+        time.sleep(1)
+    if (VM / "qemu.pid").exists() or (VM / "qmp.sock").exists() or (VM / "control.sock").exists():
+        raise Refusal("仍有来宾资源在运行或退出尚未确认。")
+    print("专用来宾已关闭，数据和虚拟盘已保留。")
+
+
+def main():
+    os.umask(0o077)
+    resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("command", choices=["vm-start", "vm-stop", "status", "install", "portal-start",
+                                             "portal-stop", "browser"])
+    command = parser.parse_args().command
+    owned_check()
+    if command == "browser":
+        return open_browser()
+    with (ROOT / ".operator.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        if command == "vm-start":
+            return subprocess.run([str(ROOT / "ops/start-vm")], check=False).returncode
+        if command == "vm-stop":
+            stop_vm()
+        if command == "status":
+            state = need_guest()
+            state["unconfirmedInstallAttempt"] = INSTALL_ATTEMPT.exists()
+            print(json.dumps(state, sort_keys=True, indent=2))
+        if command == "install":
+            initialize()
+        if command in ("portal-start", "portal-stop"):
+            guest(command, timeout=135)
+            print("门户操作已提交。用 status 查看 portalReady。")
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        raise SystemExit(main())
+    except (Refusal, OSError, ValueError, subprocess.SubprocessError, KeyboardInterrupt) as error:
+        print(str(error) if isinstance(error, Refusal) else "操作未确认。请先用 status 核对，避免重复初始化。", file=sys.stderr)
+        raise SystemExit(1)

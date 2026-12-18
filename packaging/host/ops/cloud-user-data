@@ -1,0 +1,14 @@
+#cloud-config
+users: [default]
+ssh_deletekeys: true
+ssh_pwauth: false
+package_update: false
+package_upgrade: false
+runcmd:
+  - |
+    set -eu
+    install -d -m0700 /mnt/team-input /mnt/team-public
+    modprobe 9pnet_virtio
+    mount -t 9p -o trans=virtio,version=9p2000.L,ro teamin /mnt/team-input
+    mount -t 9p -o trans=virtio,version=9p2000.L teamout /mnt/team-public
+    exec /bin/bash /mnt/team-input/guest-bootstrap.sh

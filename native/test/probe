@@ -1,0 +1,5 @@
+#!/bin/bash
+set -eu
+cp test/probe.ts lab/native24/
+sed -e 's/\["adapter.ts"\]/["probe.ts"]/' -e 's@outfile: "dist/assets/team.js"@outfile: "../probe.js"@' lab/native24/build.mjs > lab/native24/probe.mjs
+(cd lab/native24; ORCA_ROOT="$PWD/../../upstream" node probe.mjs)

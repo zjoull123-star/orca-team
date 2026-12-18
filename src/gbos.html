@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Orca Team · GBOS 工作台</title>
+<style>
+:root{--paper:#f4f7fa;--panel:#fff;--ink:#162c45;--faint:#526578;--line:#d9e2e9;--brand:#163e68;--on:#fff;--tint:#e0f2ee;--green:#0b675a}
+*{box-sizing:border-box}body{background:var(--paper);color:var(--ink);margin:0;font:16px/1.6 system-ui,-apple-system,sans-serif}
+main{margin:clamp(24px,9vh,94px) auto;padding:0 22px;max-width:900px}header,.badge,.logo{display:flex;align-items:center;gap:10px}header{justify-content:space-between}
+.logo{font-size:19px;letter-spacing:-.55px}.badge{color:var(--green);background:var(--tint);border-radius:30px;font:550 13px system-ui;padding:6px 12px}
+.badge:before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}svg{display:block;color:var(--brand);width:32px;height:32px}
+h1{font-size:clamp(25px,4vw,36px);letter-spacing:-.7px;line-height:1.28;margin:42px 0 8px}h2{font-size:21px;margin:0 0 8px}
+p,footer,summary,details{color:var(--faint);margin:0;font-size:15px}
+section{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin:26px 0}
+.cell{border:1px solid var(--line);border-radius:18px;background:var(--panel);padding:clamp(19px,4vw,30px);display:flex;flex-direction:column;box-shadow:0 9px 28px #17385a07}
+form{margin:0}.cell form{margin-top:auto;padding-top:24px}button{width:100%;border:1px solid var(--brand);background:var(--brand);color:var(--on);border-radius:10px;cursor:pointer;padding:13px 17px;font:600 16px system-ui;display:flex;justify-content:space-between;align-items:center}
+.secondary{color:var(--brand);background:var(--panel)}button:hover{filter:brightness(.93)}button:focus-visible,summary:focus-visible{outline:3px solid #4792e7;outline-offset:4px}
+details{border-block:1px solid var(--line);padding:15px 0;margin-bottom:16px}summary{font-weight:600;cursor:pointer;color:var(--ink)}
+ol{padding-left:23px;margin-bottom:2px}li{margin:8px 0}b{font-weight:600;color:var(--ink)}footer{font-size:13px}
+@media(max-width:620px){main{margin:24px auto;padding:0 16px}h1{margin-top:27px}section{grid-template-columns:1fr;gap:13px;margin:17px 0}.cell form{padding-top:14px}h2{font-size:19px}.cell p{font-size:14px}.badge{font-size:12px}}
+@media(prefers-color-scheme:dark){:root{--paper:#101823;--panel:#192737;--ink:#ebf4ff;--faint:#b9cad8;--line:#35475a;--brand:#acd8ff;--on:#142c41;--tint:#203e37;--green:#9de1c4}}
+.cli-entry{display:flex;align-items:center;gap:20px;text-decoration:none;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:19px clamp(19px,4vw,30px);margin:-8px 0 24px}
+.cli-entry:focus-visible,.cli-entry:hover{outline:2px solid var(--brand);outline-offset:2px}
+.cli-entry{text-align:left;font-weight:400;line-height:1.65}.cli-entry .detail{display:block;color:var(--faint);font-size:14px}
+section .cell:only-child{grid-column:1/-1}.cli-entry strong{font-size:19px}.cli-entry .tool{background:var(--tint);color:var(--green);padding:8px 12px;border-radius:12px;font:600 20px monospace}
+.cli-entry .go{margin-left:auto;white-space:nowrap;font-weight:600;color:var(--brand)}
+@media(max-width:620px){.cli-entry{gap:10px;margin-top:-4px;padding:15px 18px}.cli-entry .tool,.go span{display:none}.cli-entry p{font-size:14px}}
+</style></head>
+<body><main>
+<header><strong class="logo"><svg aria-hidden="true" viewBox="0 0 36 36" fill="none"><rect x="1" y="1" width="34" height="34" rx="11" fill="currentColor"/><path d="M6 21C9 10 20 7 28 12c-3 0-6 2-7 4 5 0 8 3 9 5-7-3-11 2-15 3-4 1-7-1-9-3Z" fill="var(--on)"/><circle cx="12" cy="18" r="1.6" fill="currentColor"/></svg>Orca Team</strong>
+<span class="badge">GBOS · 团队测试站</span></header>
+<article>
+<h1>团队工作台</h1>
+<p>用自己的账号登录，电脑和手机可以接续同一项目。</p>
+<section aria-label="工作台">
+<div class="cell"><h2>团队项目</h2><p>安排任务、协同改稿和发布版本。用项目讨论接手同事的成果，或提交代码评审。</p>
+<form method="post" action="/team"><button type="submit">进入团队项目<span aria-hidden="true">→</span></button></form></div>
+<!--personal--><div class="cell"><h2>个人工作台</h2><p>电脑点「＋」，手机点「会话」，可选 Claude、Codex 或 Antigravity（Gemini）。在 Codex 输入框下方点模型名切换本地或云端。云端只支持文字对话。</p>
+<form method="post" action="/connect"><button class="secondary" type="submit">进入个人工作台<span aria-hidden="true">→</span></button></form></div><!--/personal-->
+</section>
+<!--personal--><form method="post" action="/admin/subscriptions"><button type="submit" class="cli-entry"><span aria-hidden="true" class="tool">◎</span><span><strong>公司管理后台</strong><span class="detail">订阅账号 · Claude Code、Codex 和 Antigravity（Gemini）</span><span class="detail">管理公司登录、切换使用的账号、查看额度。</span></span><span class="go"><span>管理订阅 </span>→</span></button></form><!--/personal-->
+<details><summary>电脑和手机怎么一起试？</summary>
+<ol>
+<li>在电脑进入团队项目，点 <b>Open my project workbench</b>。首次准备时稍等片刻，再点 <b>Check workbench</b>。写一份短稿，保存后用手机打开同一个项目继续。</li>
+<li>私有改稿先授权，采纳后才写回。用 <b>Project files</b> 查看发布的版本，在 <b>Project discussions</b> 里选择材料，确认后才发布 AI 回复。</li>
+<li>工作区对话可直接选择本地 Qwen、Claude Code、Codex 或 Gemini。云端服务由公司统一配置，无需个人登录。</li>
+<li>代码可以预览和提审，合并需要另一位负责人。</li>
+<!--personal--><li>要切换工作台，返回此页。个人工作台里如果手机显示终端，点右上角的标签数切换到聊天。</li><!--/personal-->
+</ol></details>
+</article>
+<footer>仅使用测试内容。未发布的对话和团队讨论分开保存，未发送的文字不会跨设备同步。</footer>
+</main></body></html>

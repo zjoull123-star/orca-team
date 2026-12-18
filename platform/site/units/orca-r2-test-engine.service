@@ -1,0 +1,19 @@
+[Unit]
+Description=Orca Team R2 test | Personal runtime and private Qwen channel
+Wants=orca-team-35b.service
+After=orca-team-35b.service
+StartLimitIntervalSec=0
+[Service]
+WorkingDirectory=/home/orca/.ot28-EXAMPLE0
+UMask=0077
+NoNewPrivileges=yes
+LimitCORE=0
+ExecStartPre=/usr/bin/env -i PATH=/usr/bin:/bin LANG=C.UTF-8 HOME=/home/orca/.ot28-EXAMPLE0/home TMPDIR=/home/orca/.ot28-EXAMPLE0/tmp XDG_RUNTIME_DIR=%t PYTHONDONTWRITEBYTECODE=1 /usr/bin/python3 -I -B /home/orca/.ot28-EXAMPLE0/checks/wake.py
+ExecStart=/usr/bin/env -i PATH=/usr/bin:/bin LANG=C.UTF-8 HOME=/home/orca/.ot28-EXAMPLE0/home TMPDIR=/home/orca/.ot28-EXAMPLE0/tmp XDG_RUNTIME_DIR=%t PYTHONDONTWRITEBYTECODE=1 /usr/bin/python3 -I -B -u /home/orca/.ot28-EXAMPLE0/controller.py
+Restart=on-failure
+RestartSec=10s
+TimeoutStopSec=70s
+StandardOutput=append:/home/orca/.ot28-EXAMPLE0/logs/engine.log
+StandardError=append:/home/orca/.ot28-EXAMPLE0/logs/engine.log
+[Install]
+WantedBy=default.target

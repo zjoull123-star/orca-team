@@ -1,0 +1,41 @@
+#!/bin/bash
+# Lab only. Use a new socket, cluster, actor set and native controller root each time.
+set -euo pipefail
+umask 077
+cd "$(dirname "$0")/.."
+export PYTHONDONTWRITEBYTECODE=1
+unset PYTHONOPTIMIZE
+chrome=${N1_CHROME:-"$HOME/.cache/ms-playwright/chromium_headless_shell-1243/chrome-headless-shell-linux-arm64/chrome-headless-shell"}
+test -x "$chrome"
+test -x lab/program/node/bin/node
+test -x ../.lab/pg/usr/lib/postgresql/17/bin/pg_ctl
+test -f ../.lab/node_modules/playwright/index.mjs
+
+root=$(mktemp -d /tmp/orca-n3.XXXXXXXX)
+echo "Isolated evidence directory $root"
+controller=
+finish_n1() {
+  if [[ -n $controller ]]; then
+    kill "$controller" 2>/dev/null || true
+    wait "$controller" || true
+  fi
+  if [[ -f "$root/data/postmaster.pid" ]]; then
+    PYTHONPATH=test python3 -B - "$root" <<'PY'
+from init import pg,Path,sys
+root=Path(sys.argv[1])
+print(pg(root,'pg_ctl','-w','-D',root/'data','-m','fast','stop'))
+PY
+  fi
+}
+trap finish_n1 EXIT
+python3 -B test/init.py "$root"
+env -i PATH=/usr/bin:/bin LANG=C.UTF-8 HOME="$root/home" TMPDIR="$root/tmp" python3 -B test/controller.py "$root" >"$root/controller.log" 2>&1 &
+controller=$!
+for ((i=0; i<100; i++)); do
+  if [[ -S $root/workspace/state/native/control/controller.sock ]]; then break; fi
+  kill -0 "$controller"
+  sleep 0.1
+done
+test -S "$root/workspace/state/native/control/controller.sock"
+env -i PATH=/usr/bin:/bin LANG=C.UTF-8 HOME="$root/home" TMPDIR="$root/tmp" N3_SCENARIO="${N3_SCENARIO:-proof}" N1_CHROME="$chrome" \
+  lab/program/node/bin/node test/serve.mjs "$root"

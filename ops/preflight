@@ -1,0 +1,18 @@
+#!/bin/bash
+set -euo pipefail
+umask 077
+cd "$(dirname "$0")/.."
+test "$(stat -c '%a' "$PWD")" = 700
+sha256sum -c --quiet rollout/SHA256SUMS
+parent=$(cat state/parent)
+[[ "$parent" =~ ^/home/orca/\.ot-work\.[A-Za-z0-9]{8}$ ]]
+echo 'cf587eb949ffaca3c22d118a9a66505d54acb67f093bb826ac95094085cf6bab  '"$parent/rollout/SHA256SUMS" | sha256sum -c --quiet
+for file in previous baseline project-root members identity.sha256 roster.json;do cmp "state/$file" "$parent/state/$file";done
+test -f "$parent/state/receipts.sqlite" && test ! -L "$parent/state/receipts.sqlite"
+test "$(stat -c '%a' "$parent/state/receipts.sqlite")" = 600
+/usr/bin/python3 -IB ops/check-bundle.py
+/usr/bin/python3 -IB ops/pin-team.py verify
+# 70-work.conf continues to verify the prior server and the immutable mounts.
+/usr/bin/python3 -IB "$parent/ops/runtime.py" verify next
+project=$(cat state/project-root)
+(cd "$project" && sha256sum -c --quiet SITE-SHA256SUMS)

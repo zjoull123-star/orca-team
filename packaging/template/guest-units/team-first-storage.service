@@ -1,0 +1,16 @@
+[Unit]
+Description=Prepare the first managed personal volumes only
+Before=team-portal.service
+After=local-fs.target
+[Service]
+Type=notify
+NotifyAccess=main
+TimeoutStartSec=120
+Restart=on-failure
+RestartSec=10
+ExecStart=/usr/bin/python3 -EsB /opt/team-ops/storage.py
+UMask=0077
+RemainAfterExit=yes
+LimitCORE=0
+[Install]
+WantedBy=multi-user.target

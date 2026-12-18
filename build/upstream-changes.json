@@ -1,0 +1,170 @@
+{
+  "src/cli/server/pair.ts": {
+    "after": "58fd03e6dfa522ab91f98082359ef41caf18bc43d56f174594fc3a81916ddc4b",
+    "before": "24e758c74833704b7b8b14df4b5a3dfdca00ba4169de84ee12b323823d3a4801"
+  },
+  "src/cli/server/serve-pairing-handler-groups.ts": {
+    "after": "e7248647133b020b7539b1aeeb99c75c21c76ec1bd92b8ec8046810e2d190ca6",
+    "before": "cebb3668603c8f10fa95787696fefd37c2197b7f1c54ae68cf473eac2f54ac39"
+  },
+  "src/cli/specs/pair.ts": {
+    "after": "9420b78e3672e71b65a64164a88ab717d56c878fc4cabd02a9e6f88e3ae9e4ad",
+    "before": "c1c7d5c3a15e7af81820b7904a2b12a08f5d57b4c75d4093562b95f3a182b62e"
+  },
+  "src/main/bots/bot-controller.ts": {
+    "after": "d36d94165bc08aa02193cca7eacfc75b70887e22be88c70fc9abcae7b526e792",
+    "before": "b0387df428b867f47ba625d475373e4d2a1fef4f5a8081c654e2ccaccff61b85"
+  },
+  "src/main/bots/team-execution.ts": {
+    "after": "93df3d9ecf5cd22d3e1cff09aa081a63eddcafc101fedf6fddae17877a120bab",
+    "before": null
+  },
+  "src/main/claude/structured/launch/claude-structured-acquisition-launch.ts": {
+    "after": "dc72c37625159d6675fcc42b6f4dc112babf70c0af29e92d39f3b0f5dff94115",
+    "before": "cd08cd1c2c0126d65e7b1ed1ec71e36591fa1ea8074ffba9308ab67d7769a9f5"
+  },
+  "src/main/claude/structured/launch/claude-structured-message-options.ts": {
+    "after": "b717816f5e6405247029c1af36bd5ea104efcd8b1f8124cf7d0dde76570b8a39",
+    "before": "c2de45fa962d73d76c06e9fa474c9fc9e144b603b1c9fb4c7059891688321ed1"
+  },
+  "src/main/orcad/host-lifecycle/idle-exit/orcad-managed-idle-exit-host.ts": {
+    "after": "2a0c1a3890b21fa2c4dd16a88f5c32299ea3a48a4457b8d1cb1459b66a99a6e3",
+    "before": "36f6d5546815088aec771e3dbada716a4567eb9da47d02cdabffff11db0fdbc5"
+  },
+  "src/main/orcad/host-lifecycle/idle-exit/orcad-managed-idle-exit.ts": {
+    "after": "23414fe39f0a639be575d4e057e2f49914ed0437ab9b5d03a6c320a24b090291",
+    "before": "d6eafcdf3ece0b23a5e2bf2dba741d84f1422bf5a3726fc6962d99c58d2c8b76"
+  },
+  "src/main/runtime/orca-runtime.ts": {
+    "after": "ad6157cc5c91e4b2e8a41707d4d06950eb875dd1a85742ea719f6d3c128d0728",
+    "before": "bd472a5c835cde1bf1e7d21510fb6ab769bc8b79e23a4313bab221b2b9611743"
+  },
+  "src/main/runtime/rpc/callers/teammate-method-classes.json": {
+    "after": "a225b156889a180c9a5f942b6f545d16bbe53b9932f7258736ae95f6c1294d8b",
+    "before": "711e1a5415ce16494c258889cf822c3859e52c2d50c9441800047ce1201a2a92"
+  },
+  "src/main/runtime/rpc/core.ts": {
+    "after": "b4c067d70266fd9580dcb4efdfc3d51d78c1006ab8174cc28121826a7fd6c584",
+    "before": "02707d1c00466c8bfa121dd2db5cd0f315f57a1f7eb6474fc51c1ce098eaeadf"
+  },
+  "src/main/runtime/rpc/methods/bots-update.ts": {
+    "after": "e8480b5766072aa8f5dc5287ce55c6403278b7bdfcaed82d3d31937c7ca2cf48",
+    "before": "0ff349b8986efb889520a918f6bcf62cce7eadd87abc5410c4b4ddde57595a84"
+  },
+  "src/main/runtime/rpc/methods/pairing/pairing.ts": {
+    "after": "b10ce152842e9c664b0cf37863f47fd007e8ba65267fc54eb6cf074eda651b00",
+    "before": "1e84a69466ece11a945a24116f62c54bd5f7499e78c9f8aa7059efa6fc96c7e2"
+  },
+  "src/main/runtime/rpc/methods/structured-sessions/catalog/structured-agent-session-agents.ts": {
+    "after": "33952701efa5c11d7f2513ba3b30ce9ab12cca0b150a883c52ba53eeef3c3622",
+    "before": "29af753614fb72d959cd20f1110d25b53179ce09c7deb9ef256117f9ba9c6259"
+  },
+  "src/main/runtime/rpc/mobile/mobile-socket-wiring.ts": {
+    "after": "6f69492a0ef8e7e87f5575434ff6710b0272e64b442b72ea140c5dbe2417b251",
+    "before": "f7dbab6578c76eb07138eed04bd453594d053b1942b4dc2e9132798be2bbd0d9"
+  },
+  "src/main/runtime/rpc/server/pairing/device-registry-disk-merge.ts": {
+    "after": "799559256d1bcfa9cf90bfb2133a1ef96cb6393bdad8cc771123646728ccb2dc",
+    "before": "b323ad227967e456657b58643da037817a92e212b7ebd4ee5d5c1c17cb111806"
+  },
+  "src/main/runtime/rpc/server/pairing/device-registry-store.ts": {
+    "after": "7382fa3a2f7fd6b66937bf120a2b11350b108d91a0c701db9cf2233cc5fb0c60",
+    "before": "2fee1b17c38504fa312984abdcfceca0a35dd867b47abf458318bd6debbe391e"
+  },
+  "src/main/runtime/rpc/server/pairing/device-registry.ts": {
+    "after": "49ad3c8234569c2a247a6bc1f8cfb702a401b12e68e67aa0f3d144ef7026568f",
+    "before": "53a10c4ac4068a8e4c8216fa084f46fac7165d0139fee7b3beae4e120af947fd"
+  },
+  "src/main/runtime/rpc/server/pairing/pairing-offer-requests.ts": {
+    "after": "e7476514498c9fa3604e44d8763b63e164c4267cb7f9a846ecb1ae3e143b1faf",
+    "before": "d81e9caf3bc0ed7daf0f66878b5d8e90657e2defc9e9be9547d57bc363317061"
+  },
+  "src/main/runtime/rpc/server/pairing/verified-device-link.ts": {
+    "after": "4d36f292c63d1e66312d257c7bdef28d2f62a866dc551bf4dec80b9f798db421",
+    "before": null
+  },
+  "src/main/runtime/rpc/server/runtime-rpc-device-dispatch.ts": {
+    "after": "8caf4a49cec4584c94412855e8da793b67b7462e1d7c777857dac52943586ef9",
+    "before": "05d427ce8231f46a5f327e399faab0d201c19be2c06660405c0ac460b50e0861"
+  },
+  "src/main/runtime/rpc/server/runtime-rpc-device-key-registration.ts": {
+    "after": "8d4164bcb8a2cb171d99aae7e4a4193aa8cb5944a9c701df3a8c71aa398e51d9",
+    "before": "f44761b94ed85ecbe549ca11445b1e1e42c44053840aabd64f518b40cff0cf6e"
+  },
+  "src/main/runtime/rpc/server/runtime-rpc-mobile-pairing.ts": {
+    "after": "217c98b26a18c6289406e5d0bc5980bf0e0696910a02ce7de07ef7eaf143a2f4",
+    "before": "b34452c1abf06d18b01392c5a5490e176f231fb6161832d28a2c2a0208b8fa71"
+  },
+  "src/main/runtime/rpc/server/runtime-rpc-websocket-dispatch.ts": {
+    "after": "7a892f40ed9cb59923047c1081bf6cf8b84b8ce44def084fb027d03e87cb0d62",
+    "before": "e3bbd3187db3368ed3a9529297eae2ef9873dd4768a32eccf2f8894402981c57"
+  },
+  "src/main/runtime/rpc/server/team-admission.ts": {
+    "after": "c3d83f358c9cf0299ec243eb266f698311a7d1089b787b537646fc1383aebf44",
+    "before": null
+  },
+  "src/renderer/src/archive-utilities.html": {
+    "after": "4db71615259b6857745e9b48f75c66077284be0f41b3d87dd010d746b24d2318",
+    "before": null
+  },
+  "src/renderer/src/components/agent/launch-menu/use-new-tab-agent-menu-rows.ts": {
+    "after": "42495fe8cb30a5cdab96cfc9ae022b94e287b4e6d7afa5ef44397c414238a753",
+    "before": "3f0d96a8c0287b2a5825a93b775cd5ab298131e84c90a135acc9d13641cfbfd0"
+  },
+  "src/renderer/src/components/agent/use-agent-launch-picker-inventory.ts": {
+    "after": "5efcb64bf6932180d792e652e1399f6b06ca957796d7c11edb1378026f470b89",
+    "before": "3386c4cb2994505d5c9a582191124c071d57c127bf5ce010556369fbc3a46766"
+  },
+  "src/renderer/src/components/settings/accounts/AccountsPane.tsx": {
+    "after": "50154095ad26c1654d5e211e52bb758eba414b835d7d06542f598947f89c2016",
+    "before": "7f394e74cca78b2d37adb599003c6ddd3a8a95b3172664a0e4c1f95bf2762e72"
+  },
+  "src/renderer/src/web/main.tsx": {
+    "after": "1a85a4cc040db510758ca3e1248b6f2f9938785b185019eb44a8fe5d2ec2646d",
+    "before": "167061c3de056cd98d7d8954d8f722d3e6a61259136016088d48c84e76122b6b"
+  },
+  "src/renderer/src/web/preload-api/workspaces/web-workspace-session-api.ts": {
+    "after": "f0aae1a7e476e618fa956ababc1c6d24c559fc6d474a0afede8a8b99c2260bd2",
+    "before": "ff8544163bea69efa55cda238c15be1d73ddaef5e19f6d3361ba8367f5b3399d"
+  },
+  "src/renderer/src/web/runtime/client/web-runtime-client.ts": {
+    "after": "2dd7567c67bd5473934445e7a69d7013e46a053f043706d5b42f2073403a5323",
+    "before": "baad814d50fd6b4e812ff3bcf2ca26f6513e25297f03da0ab71f2427ca5d81e7"
+  },
+  "src/renderer/src/web/runtime/client/web-runtime-connection-transport.ts": {
+    "after": "1c43499faf6bb0d2b130f78675a40fb10013e929caa7f5544acf717137162fb0",
+    "before": "f95ca6b4d01438db1f0bfd46e8d036bd0fc97fafb47450441df2803479b7a56a"
+  },
+  "src/renderer/src/web/team-call.ts": {
+    "after": "2aadc6fbe23ea60d19a8894f4121c459f01e432a6cc1a20ba7771f59892a960e",
+    "before": null
+  },
+  "src/renderer/src/web/team-entry.ts": {
+    "after": "005a22f99dd4686bd625d4dea338b3110757095917d197576beabdaffb8a0b63",
+    "before": null
+  },
+  "src/renderer/src/web/team-restore.ts": {
+    "after": "fc65adabe7ed10489cc41712745ad1be79e7052ac8f20ccee1a62964ffc143a6",
+    "before": null
+  },
+  "src/renderer/src/web/team-tools.ts": {
+    "after": "16f0afee4d748f12d2bc77fe52c3ead7850bd213a913de1378e29b393d30869c",
+    "before": null
+  },
+  "src/shared/remote-runtime/pairing/pairing-device-admin-contract.ts": {
+    "after": "31a83cfa5c38d2f3d494a09238ab0ac0d65e8e98cdda3e00573c7bf37d825601",
+    "before": "44b4501dc37254503ac280b049677e10d4c8a7433559920309c3d283e72c2a9b"
+  },
+  "src/shared/rpc-contract/bots-lifecycle-params.ts": {
+    "after": "31e14078478e886937e4652ff8ff2666963b8c20117da4699dd81dc7cc809132",
+    "before": "2e81e5184d08a2a443bc44ecafd5b0d2ad4f64ac02f9ba30fa526deeda4c846e"
+  },
+  "src/shared/rpc-contract/rpc-params-catalog.generated.ts": {
+    "after": "f17ea61e1ef127c363340ecd283b380bbddc566379cd3c2bc4e0ae89798d144e",
+    "before": "f5cc63a7cbc103a20d9986e86c60f1f5105430b3f7440d5466a6c68651497a64"
+  },
+  "src/shared/team-models.ts": {
+    "after": "a549563a82d4f5e5a0ef4f885008596fa1f9633f2a41e7a0f420290092ae98c2",
+    "before": null
+  }
+}

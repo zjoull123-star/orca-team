@@ -1,0 +1,16 @@
+[Unit]
+After=team-first-storage.service
+[Service]
+User=ubuntu
+RuntimeDirectory=team16
+RuntimeDirectoryMode=0700
+RuntimeDirectoryPreserve=yes
+ExecStartPre=+/usr/bin/chown ubuntu /dev/virtio-ports/team.egress
+ExecStart=/usr/bin/python3 -EsB /opt/team-codex14/channel.py guest
+UMask=0077
+LimitCORE=0
+NoNewPrivileges=true
+Restart=always
+RestartSec=2
+[Install]
+WantedBy=multi-user.target

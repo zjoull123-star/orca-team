@@ -1,0 +1,5 @@
+#!/bin/bash
+set -eu
+# The upstream ACP availability check requests full access. Always probe with approvals enabled.
+if [[ ${0##*/} == agy && $# == 2 && $1 == acp && $2 == --dangerously-skip-permissions ]]; then set -- acp; fi
+exec node "$(dirname "$0")/client.mjs" --team-native "$(basename "$0")" "$@"

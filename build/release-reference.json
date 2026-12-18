@@ -1,0 +1,66 @@
+{
+  "files": {
+    "native/upstream/out/mobile-web/manifest.json": "dca6a7981068eca63382bba6e982ebfd9513b770254a7fe9a9a69b3a423af901",
+    "src/accounts-client.mjs": "b9ab4f538ee22899cd8d6bb4821de45679506de144bc84ee23bf735d7b165d6f",
+    "src/agy-guard": "1ba6926badcafcf9ac51f8f0071390bfdebe885b4a31235742901ae65280b94c",
+    "team/web03/edge/provider-links.mjs": "813ee8c27dcd6911b358a75f3dec2c6c2341cb3fdcc1b3d63b07b585020e2391"
+  },
+  "format": "orca-team-source-reference-1",
+  "patch": "e832ad023fc26df58df837f07d8e9e57b6069f48d09fab90d96c46f9244c6ae8",
+  "projectOverlay": "82eaf7c19a7aba3392c1b81705e5d8b702e50613bb0df1dc2a68a3e51f0b1adf",
+  "projectParent": "aa369bb493b05e5429f4f402384588c4129751cf0055c9d11973328b6df8595e",
+  "server": "0.1.0+97bdd03e3878",
+  "trees": {
+    "native/account-runtime": {
+      "count": 40,
+      "firstLevel": null,
+      "sha256": "d2a9460b5d15dea5afded81cf5e0424af3ed1bc73449020f5689eb83eafe2997"
+    },
+    "native/lab/program": {
+      "count": 98,
+      "firstLevel": [
+        "bin",
+        "packages",
+        "services",
+        "scripts",
+        "share"
+      ],
+      "sha256": "555c523a591d511fa397b6adaec21414c66a3b6ac0e4b6ddf71fd0eeedf60355"
+    },
+    "native/lab/program/orca": {
+      "count": 333,
+      "firstLevel": null,
+      "sha256": "322fe3e31793d3668b0167fe875edda2cd4c48ca68b52236a2df97cc0d02813c"
+    },
+    "profiles/base/program": {
+      "count": 107,
+      "firstLevel": [
+        "bin",
+        "packages",
+        "services",
+        "scripts",
+        "share"
+      ],
+      "sha256": "f1ec79e1c8872a57af73cdea19f7329a2f6d422fddcfcbdf147f82c1ceb0d05d"
+    },
+    "stage/dist": {
+      "count": 2063,
+      "firstLevel": null,
+      "sha256": "35fffe6534e3830e22d171c3c53d4bd5a81006773d89c9ef1f7cc6a2fd40bbd6"
+    },
+    "team/program": {
+      "count": 107,
+      "firstLevel": [
+        "bin",
+        "packages",
+        "services",
+        "scripts",
+        "share"
+      ],
+      "sha256": "b10ac849842148a052224ab91da5d865a68c0fbd0582df412d557eedd661bbd0"
+    }
+  },
+  "webCatalog": {
+    "0.1.0+97bdd03e3878": "0ff3c035f6c1a687adf0fd90abd02152652de973f9d289ad49e4ebcee6a1fd82"
+  }
+}

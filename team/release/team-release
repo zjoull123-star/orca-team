@@ -1,0 +1,94 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+release_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
+case ${1:-help} in
+    verify)
+        test "$#" -eq 1
+        cd "$release_root"
+        sha256sum --check --strict SHA256SUMS
+        ;;
+    prepare-candidate|candidate-status|inspect-rollback|inventory-handoff)
+        exec python3 -E -s -B "$release_root/team_release_review.py" "$@"
+        ;;
+    prepare-first|install-first)
+        exec python3 -E -s -B "$release_root/candidate/program/bin/pg_first_install.py" "$@"
+        ;;
+    r2-schema)
+        shift
+        exec python3 -E -s -B "$release_root/candidate/program/bin/r2_schema.py" "$@"
+        ;;
+    project-source)
+        shift
+        exec python3 -E -s -B "$release_root/candidate/program/bin/project_source.py" "$@"
+        ;;
+    workbench-storage-status)
+        shift
+        exec python3 -E -s -B "$release_root/candidate/program/bin/workbench_storage.py" "$@"
+        ;;
+    workbench-storage-plan)
+        shift
+        exec python3 -E -s -B "$release_root/candidate/program/bin/workbench_storage.py" --plan "$@"
+        ;;
+    workbench-wake)
+        shift
+        exec "$release_root/candidate/program/node/bin/node" \
+            "$release_root/candidate/program/services/team-api/postgres/workbench-wake.mjs" "$@"
+        ;;
+    workbench-refresh)
+        shift
+        exec "$release_root/candidate/program/node/bin/node" \
+            "$release_root/candidate/program/services/team-api/postgres/workbench-refresh-local.mjs" "$@"
+        ;;
+    prepare-recovery|export-authority|prepare-a28-migration)
+        exec python3 -E -s -B "$release_root/candidate/program/bin/pg_offline.py" "$@"
+        ;;
+    inspect-public-provider|configure-public-provider|probe-public-pi)
+        exec python3 -E -s -B "$release_root/candidate/program/bin/pg_public_provider.py" "$@"
+        ;;
+    uninstall)
+        shift
+        exec python3 -E -s -B "$release_root/candidate/program/bin/pg_uninstall.py" "$@"
+        ;;
+    concurrency-check)
+        shift
+        exec python3 -E -s -B "$release_root/candidate/program/bin/pg_concurrency.py" "$@"
+        ;;
+    inspect-public-mode)
+        shift
+        exec python3 -E -s -B "$release_root/candidate/program/bin/pg_offline.py" public-mode-status "$@"
+        ;;
+    help|-h|--help)
+        printf '%s\n' \
+            'team-release project-source <installed> [--register <org-uuid> <pin>]' \
+            'team-release verify' \
+            'team-release prepare-first --help' \
+            'team-release install-first --help' \
+            'team-release workbench-storage-status <installed> <generation>' \
+            'team-release workbench-storage-plan <installed> <generation>' \
+            'team-release workbench-wake <installed> <portal-socket> <generation>' \
+            'team-release workbench-refresh <installed> <portal-socket> <generation> <invitation-device> <authenticated-device>' \
+            'team-release prepare-recovery --help' \
+            'team-release export-authority --help' \
+            'team-release prepare-a28-migration --help' \
+            'team-release inspect-rollback --help' \
+            'team-release inventory-handoff --help' \
+            'team-release inventory-handoff --mode first-install --candidate-lock-sha256 SHA256 [--first-plan DB ORG ADMIN NEW_FILE]' \
+            'team-release inventory-handoff --mode upgrade --candidate-lock-sha256 SHA256 [offline material options]' \
+            'team-release prepare-candidate --help' \
+            'team-release candidate-status --help' \
+            'team-release r2-schema --target STAGED --release-sha256 SHA256 --backup-sha256 SHA256 [--apply]' \
+            'team-release inspect-public-mode [--offline-public-pi PATH]' \
+            'team-release inspect-public-provider --help' \
+            'team-release configure-public-provider --help' \
+            'team-release probe-public-pi --pi-binary PATH --pi-sha256 SHA256 --pi-version VERSION --model ID [--pi-manifest PATH --pi-manifest-sha256 SHA256]' \
+            'team-release uninstall --help' \
+            'team-release concurrency-check --help' \
+            'Source sealing and managed recovery: python3 -B candidate/program/bin/pg_offline.py --help' \
+            'See FIRST-INSTALL.md for a new installation and OFFLINE-AUTHORITY.md for source-independent recovery.'
+        ;;
+    *)
+        printf '%s\n' 'Unknown command. Run team-release --help.' >&2
+        exit 2
+        ;;
+esac

@@ -1,0 +1,7 @@
+{
+  "image": "sha256:3b51c03f438cf0efdd5d135689a3e5e9e12f5ce6c6c3f5403c7224136d5ce2a9",
+  "platform": "linux/arm64",
+  "fixtureSha256": "b041ed537d8d540365730ecd1daf61adeaa449345931ccc2c3bae904a9f4b1c0",
+  "fixtureProtocolVersion": "1.8.0",
+  "orcaVersion": "1.4.310"
+}

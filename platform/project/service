@@ -1,0 +1,36 @@
+#!/bin/bash
+set -euo pipefail
+umask 077
+cd "$(dirname "$0")"
+case "$1" in
+  prepare)
+    for folder in db conf logs private home tmp git previews in state state/native state/project-repositories state/bindings; do
+      mkdir -m 700 "$folder"
+    done
+    /usr/bin/python3 -IB verify.py
+    /bin/bash pg.sh init
+    ;;
+  store) exec /bin/bash pg.sh start ;;
+  controller) exec /usr/bin/python3 -IBu controller.py ;;
+  git)
+    exec /usr/bin/python3 -IBu git-start.py
+    ;;
+  wait)
+    for attempt in {1..100}; do
+      case "$2" in
+        store) if /bin/bash pg.sh ready >/dev/null 2>&1; then exit 0;fi ;;
+        controller) if [[ -S state/native/control/controller.sock ]]; then exit 0; fi ;;
+        git) if [[ -S git/git.sock ]]; then exit 0; fi ;;
+        *) exit 2;;
+      esac
+      sleep 0.2
+    done
+    exit 1
+    ;;
+  preflight)
+    /usr/bin/python3 -IB verify.py
+    for part in store controller git; do /bin/bash service wait "$part"; done
+    [[ -S "$XDG_RUNTIME_DIR/orca-team-35b/inference.sock" ]]
+    ;;
+  *) exit 2 ;;
+esac

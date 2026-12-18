@@ -1,0 +1,47 @@
+import {accountDirectory} from '../src/account-directory.mjs'
+import {mkdtempSync, mkdirSync, writeFileSync} from 'node:fs'
+import {randomUUID} from 'node:crypto'
+import assert from 'node:assert/strict'
+const dir=mkdtempSync(import.meta.dirname+'/roster-')
+const installed=dir+'/programs'
+for(const n of ['.local/bin','.npm-global/bin'])mkdirSync(installed+'/'+n,{recursive:true,mode:0o700})
+for(const b of ['.local/bin/claude','.local/bin/agy','.npm-global/bin/codex'])writeFileSync(installed+'/'+b,'#!/bin/sh\nexit 1\n',{mode:0o700})
+const org=randomUUID(),roster=[{actor:randomUUID()},{actor:randomUUID()}],owner=roster[0].actor
+const options={org,owner,roster,directory:dir+'/profiles',installed,
+ checkLimits:async(t)=>{assert(t.limitsOnly&&t.messages.length===0);return {verified:true,remaining:74}}}
+let accounts=accountDirectory(options)
+try{
+ for(const [i,{actor}] of roster.entries()){
+   const ctx={prior:randomUUID(),peer:'lab',actor,state:{actor,role:'project'}}
+   const call=(name,p={},busy=false)=>accounts.call(ctx,'accounts.'+name,p,()=>busy)
+   if(i){
+    for(const action of ['list','antigravityList','selectCodex','companySelect','hostSignInStart','companyUsage']){
+      await assert.rejects(()=>call(action),err=>err.status===403)
+    }
+    console.log('member: no account access, all existing engines usable')
+    for(const e of ['codex','claude','agy','qwen'])assert.equal((await accounts.route(actor,e)).signed,true)
+    continue
+   }
+   const a=await call('list')
+   assert.equal(a.codex.accounts.length+a.claude.accounts.length,0)
+   const g=await call('antigravityList',{runtime:'host'})
+   console.log('snapshot',i,g.accounts.length,'Claude default needs sign-in',a.claude.systemDefaultNeedsSignIn)
+   for(const e of ['codex','claude','agy']){
+     const r=await accounts.route(actor,e)
+     console.log(e,r.signed,r.hostDefault)
+     assert.equal(r.signed,true);assert.equal(r.hostDefault,true)
+     assert.equal((await call('companyUsage',{engine:e})).remaining,74)
+     await assert.rejects(()=>call('companySelect',{engine:e,mode:'off'},true))
+     await call('companySelect',{engine:e,mode:'off'})
+     for(const m of roster)assert.equal((await accounts.route(m.actor,e)).signed,false)
+     await accounts.close()
+     accounts=accountDirectory(options)
+     assert.equal((await accounts.route(actor,e)).signed,false)
+     await call('companySelect',{engine:e,mode:'default'})
+     for(const m of roster)assert.equal((await accounts.route(m.actor,e)).signed,true)
+     assert.notEqual(r.profile,(await accounts.route(actor,e)).profile)
+   }
+   await assert.rejects(()=>call('selectCodex',{accountId:randomUUID()}))
+   await assert.rejects(()=>call('selectClaude',{accountId:randomUUID()}))
+ }
+}finally{await accounts.close()}

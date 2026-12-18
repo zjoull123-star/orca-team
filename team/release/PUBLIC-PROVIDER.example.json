@@ -1,0 +1,17 @@
+{
+  "format": "orca-team-public-openai-v1",
+  "organization": "synthetic-team",
+  "pi": {
+    "binary": "/private/operator-inputs/pi-linux-arm64",
+    "sha256": "replace-with-verified-64-character-sha256",
+    "version": "0.0.0",
+    "manifest": "/private/operator-inputs/pi-package.json",
+    "manifestSha256": "replace-with-verified-package-json-sha256"
+  },
+  "projects": {
+    "00000000-0000-0000-0000-000000000001": {
+      "model": "replace-with-authorized-openai-model",
+      "credentialFile": "/private/operator-inputs/project-one.key"
+    }
+  }
+}

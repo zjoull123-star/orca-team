@@ -1,0 +1,16 @@
+[Unit]
+Wants=team16.service
+After=team16.service team-docker.service team-first-storage.service team-model.service apparmor.service
+Requires=team-docker.service team-first-storage.service team-model.service
+[Service]
+User=ubuntu
+SupplementaryGroups=docker
+ExecStart=/usr/bin/python3 -EsB /opt/team-codex14/supervise.py
+Restart=on-failure
+RestartSec=4
+UMask=0077
+LimitCORE=0
+NoNewPrivileges=true
+TimeoutStopSec=90
+[Install]
+WantedBy=multi-user.target

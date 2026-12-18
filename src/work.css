@@ -1,0 +1,14 @@
+.work-tools h2 { margin:0 auto 0 0; font-size:1.15rem }
+.work-tools .actions {display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.work-tools form {margin-top:12px}
+.work-tools select {display:block;min-height:42px;max-width:100%;padding:6px 12px;border:1px solid #a2b3c8;border-radius:8px;background:#fff;color:#102647;font:inherit}
+.work-tools label {max-width:100%}
+.work-tools button[name=fresh] {margin-top:auto}
+.work-tools button[type=button] {background:#eff5ff;color:#1a467b;border:1px solid #b4c6de}
+.work-tools button:disabled {opacity:.58;cursor:default}
+#work-replies {max-height:320px;overflow:auto;overscroll-behavior:contain;border:1px solid #cedaed;border-radius:10px}
+#work-replies div {padding:.8em 1em;overflow-wrap:anywhere}
+#work-replies div:nth-child(odd) {background:#f2f7fd;color:#163354}
+#work-replies p {margin:5px 0 0;white-space:pre-wrap}
+#work-status,#work-note {font-size:.9rem;line-height:1.55;color:#465d7a;margin:0}
+@media(max-width:500px){.work-tools input,.work-tools select,.work-tools textarea{font-size:16px}.work-tools .actions label{width:100%}.work-tools select{width:100%}}

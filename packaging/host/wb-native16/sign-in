@@ -1,0 +1,29 @@
+#!/usr/bin/python3 -I
+import os,sys,socket,select,termios,tty,fcntl
+from pathlib import Path
+if len(sys.argv)!=2 or sys.argv[1] not in ('astra','claude','agy','local') or not all(os.isatty(i) for i in [0,1,2]):
+ sys.exit('Run from a private interactive terminal: sign-in astra|claude|agy|local')
+base=Path(__file__).resolve().parent
+with open(base/'login.lock','a') as lock,socket.socket(socket.AF_UNIX) as s:
+ fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+ s.connect(str(base.parent/'vm/signin.sock'))
+ prior=termios.tcgetattr(0)
+ try:
+  flags=termios.tcgetattr(0);flags[3]&=~termios.ECHO
+  termios.tcsetattr(0,termios.TCSANOW,flags)
+  s.sendall(sys.argv[1].encode()+b'\n')
+  tail=b''
+  while True:
+   ready=select.select([s,0],[],[],420)[0]
+   if not ready:sys.exit('timeout')
+   if s in ready:
+    b=s.recv(4096)
+    if not b:sys.exit('closed')
+    os.write(1,b);tail=(tail+b)[-80:]
+    if b'TEAM16_LOGIN_COMPLETE\n' in tail:break
+    if b'TEAM16_LOGIN_FAILED\n' in tail:sys.exit(1)
+   if 0 in ready:
+    b=os.read(0,4096)
+    if not b:sys.exit(1)
+    s.sendall(b)
+ finally:termios.tcsetattr(0,termios.TCSANOW,prior)

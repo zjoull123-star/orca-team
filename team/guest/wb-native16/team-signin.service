@@ -1,0 +1,16 @@
+[Unit]
+After=team-docker.service team-first-storage.service
+[Service]
+User=ubuntu
+SupplementaryGroups=docker
+ExecStartPre=+/usr/bin/chown ubuntu /dev/virtio-ports/team.signin
+ExecStart=/usr/bin/python3 -EsB /opt/team-codex14/login.py
+Restart=always
+RestartSec=3
+StandardOutput=null
+StandardError=null
+UMask=0077
+LimitCORE=0
+NoNewPrivileges=true
+[Install]
+WantedBy=multi-user.target

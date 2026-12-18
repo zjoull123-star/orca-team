@@ -1,0 +1,37 @@
+#!/usr/bin/python3 -IB
+"""Local-only behavior for the normal CLI prompts and two non-authentic identities.
+There are no access or refresh credentials and this worker has no IP network."""
+from pathlib import Path
+import os,sys,json,time,base64
+home=Path.home()
+assert (home.parent.parent/'fake-cli').is_dir() and home.parent.name=='profiles' and 'orca-n3.' in str(home)
+args=sys.argv[1:]
+program=Path(sys.argv[0]).name
+if '--version' in args or args==['version']:
+    print({'agy':'1.5.23','codex':'codex-cli 0.139.0','claude':'2.1.180 (Claude Code)'}.get(program,'1.5.23'))
+    sys.exit()
+if args==['login','--device-auth']:
+    print('https://auth.openai.com/codex/device\nEnter your one-time code\n  DEMO-ONLY\n',flush=True)
+    root=home.parent.parent
+    done=root/'approve-synthetic'
+    for unused in range(1200):
+        if done.exists():break
+        time.sleep(.10)
+    else:sys.exit(1)
+    name=done.read_text().strip()
+    done.unlink()
+    assert name in ['alpha','beta']
+    folder=Path(os.environ['CODEX_HOME']).resolve()
+    assert home in folder.parents
+    # No login grant, signature, API key, access or refresh token.
+    address=base64.urlsafe_b64encode(json.dumps({'email':name+'@example.invalid'}).encode()).decode().rstrip('=')
+    doc={'tokens':{'account_id':'offline-'+name,'id_token':'fixture.'+address+'.invalid'}}
+    (folder/'auth.json').write_text(json.dumps(doc))
+    sys.exit()
+if args[:2]==['auth','login']:
+    print('https://claude.ai/oauth/authorize?state=offline',flush=True)
+    sys.stdin.readline()
+elif args[:2]==['login','--no-browser'] or args[:2]==['acp','--login']:
+    print('https://accounts.google.com/o/oauth2/v2/auth?response_type=code&redirect_uri=https%3A%2F%2Fantigravity.google%2Foauth-callback&state=offline',flush=True)
+    sys.stdin.readline()
+sys.exit(1)

@@ -1,0 +1,28 @@
+#!/bin/bash
+set -euo pipefail
+umask 077
+cd "$(dirname "$0")/.."
+[[ "$(stat -c '%a' "$PWD")" == 700 ]]
+sha256sum --quiet -c rollout/SHA256SUMS
+/usr/bin/python3 -IB ops/pin-team.py verify
+previous=$(cat state/previous)
+[[ "$previous" =~ ^/home/orca/\.ot-cli\.[a-zA-Z0-9]{8}$ ]]
+[[ -d "$previous/lab/empty" && ! -L "$previous/lab/empty" ]]
+[[ -f "$previous/state/team.sqlite" && ! -L "$previous/state/team.sqlite" ]]
+[[ $(stat -c '%a' "$previous/state/team.sqlite") == 600 ]]
+echo 'f07efdf1945e29bb9e19a456c7c9772436b46bdf654166bc5cd4949e7a0b0424  '"$previous/rollout/SHA256SUMS" | sha256sum -c --quiet
+cmp "$previous/state/project-root" state/project-root
+cmp "$previous/state/identity.sha256" state/identity.sha256
+baseline=$(cat state/baseline)
+[[ "$baseline" =~ ^/home/orca/\.ot-direct\.[a-zA-Z0-9]{8}$ ]]
+echo 'ee8611bcc1f060eda50d344b3d73ff2d8a930b8347e6febaa12c57f97eb6a830  '"$baseline/rollout/SHA256SUMS" | sha256sum -c --quiet
+cmp "$baseline/state/previous" state/previous
+cmp "$baseline/state/project-root" state/project-root
+members=$(cat state/members)
+[[ "$members" =~ ^/home/orca/\.ot-member\.[A-Za-z0-9]{8}$ ]]
+echo '18c933ed60d79d869d37f72035922e67cbdeb1c41e0f90314786e8d3f21fe375  '"$members/rollout/SHA256SUMS" | sha256sum -c --quiet
+for f in roster.json previous baseline project-root identity.sha256; do cmp "state/$f" "$members/state/$f"; done
+/usr/bin/python3 -IB ops/runtime.py verify "${1:-next}"
+p=$(cat state/project-root)
+cd "$p"
+sha256sum -c --quiet SITE-SHA256SUMS

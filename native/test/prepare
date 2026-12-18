@@ -1,0 +1,5 @@
+#!/bin/bash
+set -eu
+sed -i 's/@SLOT1@/alice/g;s/@SLOT2@/bravo/g' lab/web03/edge/pilots.mjs
+install -m755 test/claude-wire.mjs lab/program/orca/bin/claude
+upstream/node_modules/.bin/esbuild test/fixture.ts --bundle --platform=node --target=node24 --outfile=lab/program/orca/bin/fixture.cjs --log-level=warning

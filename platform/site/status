@@ -1,0 +1,32 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")"
+umask 077
+old=/home/orca/team681f.EXAMPLE7
+for part in site engine store ingress; do
+    unit="orca-r2-test-$part.service"
+    systemctl --user is-active --quiet "$unit"
+    test "$(systemctl --user is-enabled "$unit")" = enabled
+    cmp "units/$unit" "$HOME/.config/systemd/user/$unit"
+done
+for name in portal-edge egress16 model12; do
+    if systemctl --user is-active --quiet "orca-team-$name"; then exit 1; fi
+    [[ $(systemctl --user is-enabled "orca-team-$name" || :) == disabled ]]
+done
+test ! -e "$old/vm/qemu.pid"
+test ! -S "$old/vm/qmp.sock"
+test ! -S "$old/vm/control.sock"
+[[ -z $(ss -Hltn 'sport = :18444') ]]
+test "$(readlink "$XDG_RUNTIME_DIR/orca-team-portal-edge/portal.sock")" = "$PWD/private/gbos.sock"
+cmp conf/rollback-pool.conf "$HOME/.config/systemd/user/orca-team-portal-edge.service.d/zz-r2-reserved.conf"
+test "$(python3 -I -B checks/cid.py --status)" = running
+test "$(echo "select count(*) from team.runtimes where state='ready';" | bash pg.sh sql)" = 1
+sha256sum -c --quiet checks/pre-gbos/intact
+sha256sum -c --quiet checks/site.sha256
+echo 'Test services and one personal runtime ready. Old pilot, virtual machine, model ingress and egress stopped.'
+python3 -I checks/addresses.py
+openssl x509 -in private/cert -noout -enddate -checkend 86400
+systemctl --user is-active --quiet orca-team-35b
+curl --noproxy '*' --unix-socket "$XDG_RUNTIME_DIR/orca-team-35b/inference.sock" -fsS --max-time 8 http://localhost/v1/models | python3 -I -c 'import json,sys;assert any(i["id"]=="qwen4-35b-a3b-uncensored-fp8" for i in json.load(sys.stdin)["data"]);print("Local Qwen4 35B model listed")'
+python3 -I checks/entry.py private tunnel external
+echo 'Access and rejection boundaries checked. Personal sign-in requires the owner.'

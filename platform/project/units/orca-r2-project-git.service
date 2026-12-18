@@ -1,0 +1,17 @@
+[Unit]
+Description=GBOS R2 test | project git
+StartLimitIntervalSec=0
+[Service]
+WorkingDirectory=@ROOT@
+UMask=0077
+NoNewPrivileges=yes
+LimitCORE=0
+ExecStart=/usr/bin/env -i PATH=/usr/bin:/bin LANG=C.UTF-8 HOME=@ROOT@/home TMPDIR=@ROOT@/tmp XDG_RUNTIME_DIR=%t PYTHONDONTWRITEBYTECODE=1 GIT_CONFIG_NOSYSTEM=1 /bin/bash @ROOT@/service git
+ExecStartPost=/usr/bin/env -i PATH=/usr/bin:/bin LANG=C.UTF-8 HOME=@ROOT@/home TMPDIR=@ROOT@/tmp XDG_RUNTIME_DIR=%t PYTHONDONTWRITEBYTECODE=1 GIT_CONFIG_NOSYSTEM=1 /bin/bash @ROOT@/service wait git
+Restart=on-failure
+RestartSec=5s
+TimeoutStopSec=70s
+StandardOutput=append:@ROOT@/logs/git.log
+StandardError=append:@ROOT@/logs/git.log
+[Install]
+WantedBy=default.target

@@ -1,0 +1,19 @@
+[Unit]
+Description=Orca Team portal local HTTPS adapter
+
+[Service]
+Environment=TEAM_WORKBENCH_HOSTS=@TEAM_WORKBENCH_HOSTS@
+Environment=TEAM_ENGINE_SOCKET=@TEAM_ENGINE_SOCKET@
+Environment=TEAM_HOST_LEDGER=@TEAM_HOST_LEDGER@
+Environment=TEAM_PORTAL_CA=@TEAM_PORTAL_CA@
+Environment=TEAM_PORTAL_SHA256=@TEAM_PORTAL_SHA256@
+ExecStart=/usr/bin/node @ROOT@/edge/web03/edge/portal.mjs %t/orca-team-portal-edge/portal.sock
+RuntimeDirectory=orca-team-portal-edge
+RuntimeDirectoryMode=0700
+Restart=on-failure
+NoNewPrivileges=true
+UMask=0177
+LimitCORE=0
+
+[Install]
+WantedBy=default.target

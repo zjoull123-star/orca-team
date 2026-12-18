@@ -1,0 +1,215 @@
+{
+  "version": "8.24.3",
+  "records": [
+    {
+      "path": "native/upstream/config/patches/@xterm__addon-webgl@0.20.0-beta.333.patch",
+      "sha256": "b77756322d1eeeee1b4e9842cca461e43012178a8d32c13bc0c27370b2e99063",
+      "rule": "generic-api-key",
+      "line": 6
+    },
+    {
+      "path": "native/upstream/config/patches/@xterm__addon-webgl@0.20.0-beta.333.patch",
+      "sha256": "b77756322d1eeeee1b4e9842cca461e43012178a8d32c13bc0c27370b2e99063",
+      "rule": "generic-api-key",
+      "line": 9
+    },
+    {
+      "path": "native/upstream/config/patches/@xterm__xterm@6.1.0-beta.340.patch",
+      "sha256": "2d25a6c3e3757e98ed04bc15582ebc3b2775b27963b56026484e91637704014e",
+      "rule": "generic-api-key",
+      "line": 6
+    },
+    {
+      "path": "native/upstream/config/patches/@xterm__xterm@6.1.0-beta.340.patch",
+      "sha256": "2d25a6c3e3757e98ed04bc15582ebc3b2775b27963b56026484e91637704014e",
+      "rule": "generic-api-key",
+      "line": 9
+    },
+    {
+      "path": "native/upstream/config/scripts/performance/fleet-gate/fleet-gate-report.mjs",
+      "sha256": "90458530e8f78abe341abd5162f57957f4382e289015e990dacabcec20141d8f",
+      "rule": "generic-api-key",
+      "line": 20
+    },
+    {
+      "path": "native/upstream/mobile/patches/@xterm__addon-webgl@0.20.0-beta.333.patch",
+      "sha256": "faa812df61708f22d551502fb599839db2521c07ab9d7401a554fd6ca2d75383",
+      "rule": "generic-api-key",
+      "line": 6
+    },
+    {
+      "path": "native/upstream/mobile/patches/@xterm__addon-webgl@0.20.0-beta.333.patch",
+      "sha256": "faa812df61708f22d551502fb599839db2521c07ab9d7401a554fd6ca2d75383",
+      "rule": "generic-api-key",
+      "line": 9
+    },
+    {
+      "path": "native/upstream/mobile/rpc-foundation/goldens/pairing-pre-profile-provision-unsupported-saves-direct-host.json",
+      "sha256": "2209dfae3c4f8f2cb1486fe9ec562375894032eae72b12ae2c6d80ae7e26e298",
+      "rule": "generic-api-key",
+      "line": 28
+    },
+    {
+      "path": "native/upstream/mobile/rpc-foundation/goldens/relay-pairing-recovery-invite-authorizes.json",
+      "sha256": "912c2754f5c48ae3e379bb936eac33a40b3c21f92b40e79c886a328ee778da3f",
+      "rule": "generic-api-key",
+      "line": 75
+    },
+    {
+      "path": "native/upstream/mobile/rpc-foundation/pilot-scenarios.json",
+      "sha256": "0e2610cab101316f5e9b8ce0737af4fe414534e1bfcfba081fa5134a5c046aeb",
+      "rule": "generic-api-key",
+      "line": 4887
+    },
+    {
+      "path": "native/upstream/mobile/rpc-foundation/pilot-scenarios.json",
+      "sha256": "0e2610cab101316f5e9b8ce0737af4fe414534e1bfcfba081fa5134a5c046aeb",
+      "rule": "generic-api-key",
+      "line": 4993
+    },
+    {
+      "path": "native/upstream/mobile/src/components/markdown/MobileMarkdown.tsx",
+      "sha256": "ed57005451d3b0ea943723ac70bd234e2da4c4d1397807a6a32929ff4de2475e",
+      "rule": "linkedin-client-id",
+      "line": 147
+    },
+    {
+      "path": "native/upstream/mobile/src/pairing/mobile-device-key-registration.ts",
+      "sha256": "468fb22aa420e80c6192c15ceaf105bac0967fd4c5f8876a9548b6f2a8b88b7d",
+      "rule": "generic-api-key",
+      "line": 177
+    },
+    {
+      "path": "native/upstream/mobile/src/transport/encryption/mobile-paired-e2ee-primitives.ts",
+      "sha256": "cb7df268c6e7da3ec4bc0eab2847ff5247c3b258d58a26531525906503f17c15",
+      "rule": "generic-api-key",
+      "line": 53
+    },
+    {
+      "path": "native/upstream/src/main/browser/extensions/installation/browser-extension-crx.ts",
+      "sha256": "0df85b87cd291e0e454656a6a41d48b3c4115ea9b073f4dd9c57fa54f86ad140",
+      "rule": "generic-api-key",
+      "line": 12
+    },
+    {
+      "path": "native/upstream/src/main/jira/jira-project-queries.ts",
+      "sha256": "3d24421bf643cb36bc03acfe72f331bbfd367cb4818cecf1002a0ec167626f10",
+      "rule": "atlassian-api-token",
+      "line": 12
+    },
+    {
+      "path": "native/upstream/src/main/runtime/construction/lazy-edge-command-bindings.ts",
+      "sha256": "059c43f58964ca1487b3df068237b3f6166f6fc8cbff74bf72cfa781d7ac3f64",
+      "rule": "atlassian-api-token",
+      "line": 22
+    },
+    {
+      "path": "native/upstream/src/renderer/src/components/settings/workspace-cleanup/workspace-cleanup-activity-list.fixture.tsx",
+      "sha256": "3c16711f7813d12b35bc1ac9d9a51edd9bf55775d9ae83911b06b2ccfd3baa73",
+      "rule": "generic-api-key",
+      "line": 25
+    },
+    {
+      "path": "native/upstream/src/renderer/src/components/task-page/jira/boards/task-page-jira-board-move.ts",
+      "sha256": "1be95f47b048d92b9c1bb2fc863d7542afdef7685a1f0b571718ab161e7379c4",
+      "rule": "atlassian-api-token",
+      "line": 14
+    },
+    {
+      "path": "native/upstream/src/renderer/src/components/task-page/jira/boards/use-jira-board-column-order.ts",
+      "sha256": "33c9651f135f04ff5b1befbe43ca4632c5afc6f50809186ad7ac1a5d011630ec",
+      "rule": "atlassian-api-token",
+      "line": 10
+    },
+    {
+      "path": "native/upstream/src/renderer/src/components/task-page/jira/creation/use-task-page-jira-creation-state.ts",
+      "sha256": "b0c59001f08b946a037fa4a4475cb7392f75ae0af7e5cb8f46e6de804ac6bf17",
+      "rule": "atlassian-api-token",
+      "line": 120
+    },
+    {
+      "path": "native/upstream/src/renderer/src/components/task-page/jira/creation/use-task-page-jira-creation-state.ts",
+      "sha256": "b0c59001f08b946a037fa4a4475cb7392f75ae0af7e5cb8f46e6de804ac6bf17",
+      "rule": "atlassian-api-token",
+      "line": 123
+    },
+    {
+      "path": "native/upstream/src/renderer/src/components/task-page/jira/creation/use-task-page-jira-creation-state.ts",
+      "sha256": "b0c59001f08b946a037fa4a4475cb7392f75ae0af7e5cb8f46e6de804ac6bf17",
+      "rule": "atlassian-api-token",
+      "line": 135
+    },
+    {
+      "path": "native/upstream/src/renderer/src/components/task-page/jira/creation/use-task-page-jira-creation-state.ts",
+      "sha256": "b0c59001f08b946a037fa4a4475cb7392f75ae0af7e5cb8f46e6de804ac6bf17",
+      "rule": "atlassian-api-token",
+      "line": 144
+    },
+    {
+      "path": "native/upstream/src/renderer/src/components/task-page/jira/creation/use-task-page-jira-issue-creation.ts",
+      "sha256": "ba43bcf6953d83d8ba194cbaf7041cbec4f570030b58025ae096076a6e0c3176",
+      "rule": "atlassian-api-token",
+      "line": 160
+    },
+    {
+      "path": "native/upstream/src/renderer/src/components/task-page/jira/filters/use-task-page-jira-favourite-filters.ts",
+      "sha256": "131ecdeb396aa75103fe3fae986552f62aceabb993e4b7b10d6fa6bd809d61ba",
+      "rule": "atlassian-api-token",
+      "line": 185
+    },
+    {
+      "path": "native/upstream/src/renderer/src/components/task-page/jira/issue-workspace/JiraIssueWorkspace.tsx",
+      "sha256": "058542e60356a1fc4f8224ad75fe6861feeaaf97df900618e568d40007d675fb",
+      "rule": "atlassian-api-token",
+      "line": 8
+    },
+    {
+      "path": "native/upstream/src/renderer/src/components/task-page/jira/issue-workspace/JiraIssueWorkspace.tsx",
+      "sha256": "058542e60356a1fc4f8224ad75fe6861feeaaf97df900618e568d40007d675fb",
+      "rule": "atlassian-api-token",
+      "line": 18
+    },
+    {
+      "path": "native/upstream/src/renderer/src/components/task-page/use-task-page-provider-metadata.ts",
+      "sha256": "b508737e8a2ea25cf7e3fe98748711d36cebbd18b5e5c6e0a1c77dd2adcd7d45",
+      "rule": "atlassian-api-token",
+      "line": 128
+    },
+    {
+      "path": "native/upstream/src/renderer/src/hooks/composer-state/card-projection/composer-navigation-actions.ts",
+      "sha256": "aaa9373308e50761b19e6f89ae703c1f9c137f668df4c71ea0508251d2bffc4f",
+      "rule": "atlassian-api-token",
+      "line": 31
+    },
+    {
+      "path": "native/upstream/src/renderer/src/web/preload-api/preferences/web-defaults-cohort.ts",
+      "sha256": "26f82bdd48c7e0799c55400c6f50afb966e156fc53d867b466d01c6f52bd6243",
+      "rule": "generic-api-key",
+      "line": 13
+    },
+    {
+      "path": "native/upstream/src/renderer/src/web/runtime/security/web-paired-e2ee-primitives.ts",
+      "sha256": "93b8f46c68dcd545655e77956255e87f08e521102c25313d99f9b91707fa56c9",
+      "rule": "generic-api-key",
+      "line": 28
+    },
+    {
+      "path": "native/upstream/src/shared/desktop-distribution/appimage/appimage-cache-identity.ts",
+      "sha256": "61dac7917f638772993b70725a80701c58f0da68639a74119bc2e25dc276e1cf",
+      "rule": "generic-api-key",
+      "line": 10
+    },
+    {
+      "path": "native/upstream/src/shared/remote-runtime/e2ee/mobile-e2ee-v2-fixtures.ts",
+      "sha256": "fee99528f1cab8457ecfa7f983137c19d9e6e365180aad1dbd5b073814364ce5",
+      "rule": "generic-api-key",
+      "line": 44
+    },
+    {
+      "path": "native/upstream/src/shared/remote-runtime/e2ee/mobile-e2ee-v2-fixtures.ts",
+      "sha256": "fee99528f1cab8457ecfa7f983137c19d9e6e365180aad1dbd5b073814364ce5",
+      "rule": "generic-api-key",
+      "line": 45
+    }
+  ]
+}

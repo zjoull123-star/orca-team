@@ -1,0 +1,9 @@
+[Unit]
+PartOf=team-portal.service
+After=team-portal.service
+[Timer]
+OnActiveSec=2s
+OnUnitInactiveSec=10s
+AccuracySec=1s
+[Install]
+WantedBy=team-portal.service

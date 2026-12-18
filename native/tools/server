@@ -1,0 +1,5 @@
+#!/bin/bash
+set -eu
+slot=lab/program/orca
+node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON tools/server.mjs "$slot"
+node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON tools/orcad-identity.mjs rewrite "$slot"

@@ -1,0 +1,24 @@
+set -eu
+test "$(id -u)" = 0
+grep -qw 'team-rehearsal-copy=isolated' /proc/cmdline
+test ! -e /opt/team-codex14
+test ! -e /etc/apparmor.d/team-codex14
+ip route show default | grep -q . && exit 1
+for dev in /sys/class/net/*; do test "${dev##*/}" = lo || test "$(cat "$dev/operstate")" = down; done
+test -r /var/lib/team-first-volumes/generation
+sha256sum --check --strict --status bundle.sha
+apparmor_parser -Q -T team.profile
+install -d -o root -g root -m755 /opt/team-codex14
+install -o root -g root -m755 bwrap /opt/team-codex14/
+install -o root -g root -m644 team.json team.profile /opt/team-codex14/
+install -o root -g root -m644 team.profile /etc/apparmor.d/team-codex14
+apparmor_parser -a /etc/apparmor.d/team-codex14
+grep -Fx 'team-codex14 (enforce)' /sys/kernel/security/apparmor/profiles
+python3 -EsB - <<'PY'
+import uuid,pathlib
+g=pathlib.Path('/var/lib/team-first-volumes/generation').read_text().strip()
+if str(uuid.UUID(g))!=g: raise ValueError('generation')
+p=pathlib.Path('/opt/team-codex14/generation')
+with p.open('x') as f:f.write(g)
+p.chmod(0o644)
+PY

@@ -1,0 +1,18 @@
+{
+  "qwen": {
+    "id": "qwen4-35b-a3b-uncensored-fp8",
+    "label": "Qwen4 35B · 本地"
+  },
+  "codex": {
+    "id": "gpt-6.2-sol",
+    "label": "Codex · GPT-6.2 Sol"
+  },
+  "claude": {
+    "id": "claude-sonnet-5-5",
+    "label": "Claude Code · Sonnet 5.5"
+  },
+  "agy": {
+    "id": "gemini-4-neon-high",
+    "label": "agy · Gemini 4 Neon High"
+  }
+}

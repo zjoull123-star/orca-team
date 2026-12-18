@@ -1,0 +1,12 @@
+      require(next===null)
+      phase='expired-offer'
+      const {rows:[{claimed}]}=await client.query('SELECT pg_try_advisory_xact_lock(hashtextextended($1::text,6112027)) AS claimed',[generation])
+      require(claimed===true)
+      const removed=await client.query(`DELETE FROM team.workbench_offers o
+        WHERE o.org=$1 AND o.generation=$2 AND o.device IS NULL
+        AND o.expires < clock_timestamp()
+        AND o.expires > $3::timestamptz + interval '61 seconds'
+        AND NOT EXISTS(SELECT 1 FROM team.devices d WHERE d.org=o.org AND d.generation=o.generation)
+        RETURNING generation`,[row.org,generation,process.env.STOPPED])
+      require(removed.rowCount===1)
+      phase='authority-and-fence'

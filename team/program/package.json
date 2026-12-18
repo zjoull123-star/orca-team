@@ -1,0 +1,7 @@
+{
+  "name": "orca-team-gateway",
+  "private": true,
+  "dependencies": {
+    "pg": "8.23.1"
+  }
+}

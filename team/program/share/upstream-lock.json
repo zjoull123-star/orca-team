@@ -1,0 +1,157 @@
+{
+  "agent_cli_versions": {},
+  "agent_fixture": "Scripted Pi RPC fixture, advertises 1.8.0. No real provider.",
+  "annotated_tag_object": "9b905be0054b2521071182c152b978891b2e9343",
+  "architecture": "linux-arm64-glibc",
+  "assets": [
+    {
+      "digest": "sha256:3c4db457d32681cdebe6f675fc7b1e1f1e85ae5b5604d817b212c9fab49fac48",
+      "name": "orca-server-linux-arm64.tar.gz",
+      "size": 68830544,
+      "url": "https://github.com/stablyai/orca/releases/download/v1.4.310/orca-server-linux-arm64.tar.gz"
+    },
+    {
+      "digest": "sha256:3625836afe41d7b28acff6ef5610261963e7de4613a8aeec3dba2ed6f87668ff",
+      "name": "orca-server-linux-x64.tar.gz",
+      "size": 69169748,
+      "url": "https://github.com/stablyai/orca/releases/download/v1.4.310/orca-server-linux-x64.tar.gz"
+    },
+    {
+      "digest": "sha256:ee0584e4a1dafea35b868d26bad921eb5fc40c700fb937c0efcb996127594f33",
+      "name": "orca-server-sha256sums.txt",
+      "size": 192,
+      "url": "https://github.com/stablyai/orca/releases/download/v1.4.310/orca-server-sha256sums.txt"
+    }
+  ],
+  "browser": {
+    "chromium": "153.0.8010.12",
+    "headless_shell_sha256": "f5d89353cc9ef8dc1541268bbee1f05ee40a31ce3d9799b3a274e5147f6a8cdb",
+    "playwright_core": "1.64.1"
+  },
+  "build": {
+    "bun": "1.4.4",
+    "node": "24.24.0",
+    "pnpm": "12.18.0"
+  },
+  "commit": "7c936cc5dd3f0223d0841aba906aa9f738243b04",
+  "git_tree": "4fa24122b157636034399ba414e314ea7a79f334",
+  "production_approved": false,
+  "published": "2026-12-14T10:06:33Z",
+  "repository": "stablyai/orca",
+  "server": {
+    "bundled_node": "24.22.3",
+    "orcad": "0.1.0+8eed78a72998",
+    "terminal_host": "0.2.0"
+  },
+  "tag": "v1.4.310",
+  "tag_and_commit_signed": false,
+  "team_build_artifacts": {
+    "cliBuildOutput": {
+      "file": "orca-team-cli-compiled.tar.gz",
+      "sha256": "952584a7b5800b7803759247a04dfc8e19e74b149fb3dcab252f2448ef09131a",
+      "size": 5881540
+    },
+    "server": {
+      "embeddedCliEntrySha256": "38c748b019d6a69d21ce0c053aacf893201081a3e10c555d945f7beb7056bb5a",
+      "file": "orca-team-server-linux-arm64.tar.gz",
+      "root": "orca-server-1.4.310-linux-arm64",
+      "sha256": "18488907afc7d8ef655db05a0258ace2aa31f0682020c8e516804b09a923de5a",
+      "size": 68833576
+    },
+    "web": {
+      "file": "orca-team-web.tar.gz",
+      "sha256": "595351731c17c589045b19cd18eedc08508c6826810aa705521edd6500f87e3d",
+      "size": 31583505
+    }
+  },
+  "team_build_inputs": {
+    "agentCliVersions": {},
+    "buildBunBinarySha256": "354c2b049c716aca07b2e5cddb887928ac58950675d1258bb6312083917793b6",
+    "buildNodeBinarySha256": "b8f5804352b9aa4f85b08680b5f0f9d98b3fa1f8962ba6666b81bc9d4e1bc04d",
+    "bundledNode": {
+      "headers": {
+        "file": "node-v24.22.3-headers.tar.gz",
+        "sha256": "bc93bde109befc916a62348caae708a48f9550150d786398fea2d773607c18da"
+      },
+      "headersUrl": "https://nodejs.org/dist/v24.22.3/node-v24.22.3-headers.tar.gz",
+      "member": "node-v24.22.3-linux-arm64/bin/node",
+      "sha256": "8f9c2a55879e9705cb285b6cdd649d95df642c6720f052cb30f300d2677da99f",
+      "version": "24.22.3"
+    },
+    "mobileLockSha256": "46ecf5c1883f46884adc2f6bbd3f787b8a04bc2451531866d6edace59a7f338a",
+    "nativeSlot": {
+      "files": {
+        "journal-file-lock": "0b5e9754899511e2d92ff26bd5a95c43c7ca9a9e8cded76ffe50933747ec5b0a",
+        "provider-exec/orca-provider-exec": "f75e16b04b2fa96cb57994e4a7237141795d9d47c9588dea689c68a4fd7537ff",
+        "pty.node": "47e9e6b7ba3311e9ba1675494f1a1b478e6ddf93231afe1c978c68c34e242b52",
+        "terminal-host/orca-terminal-host": "35ed4fbbe8c6c63363425513e951d033a7ed5ecc08bd4a9325c357faf4beed1b"
+      },
+      "officialServerArchiveSha256": "3c4db457d32681cdebe6f675fc7b1e1f1e85ae5b5604d817b212c9fab49fac48",
+      "platform": "linux-arm64-glibc",
+      "source": "verified same-tag official unchanged components",
+      "sourceCommit": "7c936cc5dd3f0223d0841aba906aa9f738243b04"
+    },
+    "pnpmArm64": {
+      "integrity": "sha512-2dpyVBCHT+FfpuQh9i+7MXAqNWYLCvD5vYr5p6Eimxoga8USLnjbUgyj72AOrO0hjc5ri3TEFP3jiyBHjkSZpQ==",
+      "name": "@pnpm/exe.linux-arm64",
+      "tarball": "https://registry.npmjs.org/@pnpm/exe.linux-arm64/-/exe.linux-arm64-12.18.0.tgz",
+      "version": "12.18.0"
+    },
+    "pnpmPackageSha512": "9d7882d5dc82147ecfc4e062aa34834e0ad0296710a1837a1115ae012127d36b7109e321ac1598a1dd0a65597681b1e99917e12ed0d749eae91187943363beb3",
+    "workspaceBuildLocksVerified": true,
+    "workspaceLockSha256": "f8aab9d14265ca12fb3cc86fd068eea00d88c8ae169b86fa69fa7c87467c605e"
+  },
+  "team_desktop_r2": {
+    "baseProgramSha256": "346f9d5cb40d223f344c7775c6b99b8a6fe6f3041ccb2c7d1f370a441ebdb874",
+    "edgeManifestSha256": "9d0e62ec4880abcb2cb7043a8e4b0e03a031391608bdb7204d5adfea1974d387",
+    "executionPolicySha256": "7b0c86ef77c3c60c0ce580abc4d0986aafbde9ea61b045118fd8490799fcc913",
+    "firstRevision": "f3da4f2463d2c49c13778b5247c7b471358c361556c266a3043cb64bde86408b",
+    "productionApproved": false,
+    "serverPolicySha256": "183899b4a98be2f1a2da974ab44725b94823212597764bc18ccbfa4519cbe46e",
+    "upstream": "1.4.310"
+  },
+  "team_image_digest": null,
+  "team_managed_workbench_idle": {
+    "artifactIdentity": {
+      "applicationVersion": "1.4.310",
+      "correctedParentReleaseSha256": "f3da4f2463d2c49c13778b5247c7b471358c361556c266a3043cb64bde86408b",
+      "fullSha256": "c305ba3bbebb8fa0a5a2bcc893e18f873a64820d0287c0cad8933307d45574d7",
+      "manifestEntries": 316,
+      "orcadFullVersion": "0.1.0+c305ba3bbebb",
+      "versionSourceCommit": "7c936cc5dd3f0223d0841aba906aa9f738243b04"
+    },
+    "defaultSeconds": 1800,
+    "kind": "team-only-pinned-orcad-server-edit",
+    "launcherBaseSha256": "2742bbb70b7bd538112879b273262c7f956ba5f3c0a9782f3a3e040a6ad8d0a7",
+    "launcherCandidateSha256": "bcecbd9a56f0849c4ea265657b9a5417736a2942a68086b4e82fd77a74bea4d1",
+    "nativeBaseSha256": "1a6d1a417e89012f8b785386406230a9a2558dd4205d305d4f96644049a4f81c",
+    "nativeCandidateSha256": "14f30f8c2b2acf1f673857801c8b8294f5d2554829e99be67fb1ecd9fd8919a9",
+    "parentReleaseSha256": "f3da4f2463d2c49c13778b5247c7b471358c361556c266a3043cb64bde86408b"
+  },
+  "team_optional_patch": {
+    "kind": "team-optional-source-patch",
+    "name": "orca-team-device-link-v1.4.310-21a0efea",
+    "nativePatchSha256": "1cff7e592c44b13e6d96c5871c2efc17cccd63379ff3572ac73fc66094fc480f",
+    "reviewedSha256": "21a0efea22d22cfb7f200ef1235f51afe6d818afb7e10c1dc936a5dc2aa11b1c",
+    "teamPatchSha256": "4d05540132c8ad86ce31112438aca6e425cd6b662ebc08a5dfcdde1c03f7df8c"
+  },
+  "team_r2": {
+    "parentReleaseSha256": "e8f99f2f73f62486d8fbf045c3e47bb2d6d7c0bb130b936382afffec6afa23e1",
+    "desktopExpoTreeSha256": "14f85f910f8954515ec2c67db022ccd06c0542174fa69c05f7006cbb0cf18888",
+    "orcadVersion": "0.1.0+c305ba3bbebb",
+    "features": ["draft-assistant", "public-selection", "project-git", "account-recovery"],
+    "enabledByDefault": false
+  },
+  "team_workbench_storage": {
+    "candidate": "orca-team-r2-collaboration-e8f99f2f",
+    "mode": "fixed-ext4-loop",
+    "parentReleaseSha256": "e8f99f2f73f62486d8fbf045c3e47bb2d6d7c0bb130b936382afffec6afa23e1"
+  },
+  "previous_workbench_storage": {
+    "candidate": "orca-team-device-link-v1.4.310-d16-receipt-guard",
+    "mode": "fixed-ext4-loop",
+    "parentReleaseSha256": "c119447f551a930cb003a2db16896837d6fc69418ce8777f6c281d9847f63076"
+  },
+  "validation": "Independent ARM64 Team optional patch candidate; structural verification only",
+  "web_bundle_digest": "sha256:595351731c17c589045b19cd18eedc08508c6826810aa705521edd6500f87e3d"
+}

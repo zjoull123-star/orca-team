@@ -1,0 +1,61 @@
+--- a/services/runtime-manager/personal-local.py
++++ b/services/runtime-manager/personal-local.py
+@@ -179,6 +179,29 @@
+             raise RuntimeError("Local Docker operation failed")
+         return result.stdout.strip()
+ 
++
++    def nested_sandbox(self):
++        base = Path("/opt/team-codex14")
++        if self.commit or not os.path.lexists(base):
++            return []
++        for path in (base.parent, base, base/"generation"):
++            info = path.lstat()
++            if path.resolve() != path or info.st_uid != 0 or info.st_mode & 0o022:
++                raise RuntimeError("Untrusted sandbox policy location")
++        if (base/"generation").read_text().strip() != self.generation:
++            return []
++        if self.config.image != "sha256:ce30cd8f88074ec753440085bb0465a14867c9ffd9b1922a8e59e7c315dd40b7":
++            raise RuntimeError("Unverified sandbox image")
++        pins = {'team.profile': '440b549bcf258c11366b49be0c2a8d274b6221193e6286e248a8c1f4a5420120', 'team.json': '7b6391abd8c5e48654983897ddfcff669941095c9d337e21c62d3b4a0e8a4838', 'bwrap': 'ff5add553bea12a45c18ebe6c67d3ed637052b869a1ca2fc5d74a6a2e8c5cce6'}
++        for name, digest in pins.items():
++            path = base/name
++            info = path.lstat()
++            if (not stat.S_ISREG(info.st_mode) or info.st_uid != 0 or info.st_mode & 0o6022
++                    or hashlib.sha256(path.read_bytes()).hexdigest() != digest):
++                raise RuntimeError("Invalid sandbox dependency")
++        return ["--security-opt", "seccomp="+str(base/"team.json"), "--security-opt", "apparmor=team-codex14",
++                "--mount", "type=bind,source="+str(base/"bwrap")+",target=/usr/bin/bwrap,readonly"]
++
+     def inspect(self, reference=None):
+         result = self.docker("inspect", "--type", "container", reference or self.name, absent=True)
+         if result is None:
+@@ -200,6 +223,19 @@
+             self.profile_mount: (str(state / "orca"), True),
+         }
+         expected.update({destination: (str(source), mode == "rw") for source, destination, mode in self.exchange})
++        if self.nested_sandbox():
++            expected["/usr/bin/bwrap"] = ("/opt/team-codex14/bwrap", False)
++            hc = record["HostConfig"]
++            security = hc.get("SecurityOpt") or []
++            if (hc.get("NetworkMode") != "none" or hc.get("Privileged") is not False
++                    or hc.get("ReadonlyRootfs") is not True or hc.get("CapAdd")
++                    or {cap.upper() for cap in hc.get("CapDrop") or []} != {"ALL"}
++                    or min(os.getuid(),os.getgid()) <= 0
++                    or record["Config"]["User"] != f"{os.getuid()}:{os.getgid()}"
++                    or "no-new-privileges" not in security
++                    or record.get("AppArmorProfile") != "team-codex14"
++                    or not any(opt.startswith("seccomp={") and json.loads(opt[8:]) == json.loads(Path("/opt/team-codex14/team.json").read_bytes()) for opt in security)):
++                raise RuntimeError("Unexpected sandbox policy")
+         if received != expected or record["Config"]["WorkingDir"] != self.cwd or (require_running and not record["State"]["Running"]):
+             raise RuntimeError("Personal container runtime configuration mismatch")
+         if require_running and self.config.storage is not None:
+@@ -562,7 +598,7 @@
+                 self.docker("create", "--pull=never", "--init", "--network=none", "--read-only", "--log-driver=none",
+                     "--restart=on-failure:3", "--name", self.name, "--label", f"{LABEL}={self.generation}",
+                     "--label", f"{LABEL}.owner={self.key}", "--label", f"{LABEL}.scope={self.scope}",
+-                    "--cap-drop=ALL", "--security-opt=no-new-privileges",
++                    "--cap-drop=ALL", "--security-opt=no-new-privileges", *self.nested_sandbox(),
+                     "--memory=1g", "--cpus=1", "--pids-limit=192", "--tmpfs", "/tmp:rw,exec,nosuid,nodev,size=192m,mode=1777",
+                     "--user", f"{uid}:{os.getgid()}", "-w", self.cwd,
+                     "-e", "PATH=/server/bin:/tools/bin:/usr/bin:/bin", "-e", "HOME=/state/home",

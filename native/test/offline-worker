@@ -1,0 +1,21 @@
+#!/usr/bin/python3 -IB
+"""Lab-only: allow the account worker to use its local IPC, but no IP network."""
+import ctypes as c,errno,os,socket,sys
+from pathlib import Path
+lib=c.CDLL('libseccomp.so.2')
+lib.seccomp_init.restype=c.c_void_p
+ctx=c.c_void_p(lib.seccomp_init(0x7fff0000))
+assert ctx.value
+class Compare(c.Structure):
+    _fields_=[('index',c.c_uint),('op',c.c_int),('value',c.c_uint64),('other',c.c_uint64)]
+deny=0x50000|errno.EPERM
+sysno=lib.seccomp_syscall_resolve_name(b'socket')
+assert sysno>=0
+cmp=Compare(0,1,socket.AF_UNIX,0)
+assert lib.seccomp_rule_add_array(ctx,deny,sysno,1,c.byref(cmp))==0
+assert lib.seccomp_load(ctx)==0
+try: socket.socket(socket.AF_INET,socket.SOCK_STREAM)
+except PermissionError: pass
+else: raise SystemExit('offline worker isolation failed')
+node=str(Path(__file__).resolve().parents[1]/'lab/program/node/bin/node')
+os.execv(node,[node,*sys.argv[1:]])

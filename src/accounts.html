@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>订阅账号 · 公司管理后台 · Orca Team</title>
+<link rel="stylesheet" href="/admin/subscriptions/ui.css">
+<script type="module" src="/admin/subscriptions/ui.mjs"></script>
+</head>
+<body>
+<main>
+<nav><a href="/team">‹&nbsp; 团队工作台</a><span>公司管理后台</span></nav>
+<h1>订阅账号</h1>
+<p class="intro">每项服务选用一个公司账号。成员在工作区直接选择模型，只有公司管理员能查看和切换账号。</p>
+<div id="status" role="status">正在读取账号…</div>
+<div id="providers" aria-busy="true"></div>
+<p class="note">切换对之后的请求生效，已发送的内容和私人历史保留。移除账号不会取消厂商订阅。本地 Qwen 无需订阅。</p>
+</main>
+<dialog aria-labelledby="title">
+<header><h2 id="title"></h2><button class="close" aria-label="关闭" type="button">×</button></header>
+<div class="stage"></div>
+<p class="feedback" role="status"></p>
+</dialog>
+</body>
+</html>

@@ -1,0 +1,15 @@
+[Unit]
+After=team-first-storage.service
+Requires=team-first-storage.service
+StartLimitIntervalSec=0
+[Service]
+User=ubuntu
+Group=ubuntu
+ExecStartPre=+/usr/bin/chown 1000 /dev/virtio-ports/team.model
+ExecStart=/usr/bin/python3 -EsB /opt/team-ops/model.py @GENERATION@
+Restart=always
+RestartSec=3
+UMask=0077
+LimitCORE=0
+[Install]
+WantedBy=multi-user.target
