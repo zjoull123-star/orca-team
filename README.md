@@ -50,4 +50,4 @@ python3 -IB scripts/rebuild.py --inputs "$INPUTS" --out "$OUT" --snapshot --smok
 
 ## 版本与许可
 
-本版 Orcad 为 `0.1.0+689585053a73`。请以 [发布参考清单](build/release-reference.json) 中的完整 Web 摘要区分同一服务版本的不同前端。上游来源与许可见 [THIRD_PARTY.md](THIRD_PARTY.md)。[历史开发计划](docs/history/PLAN.md)和[测试矩阵](docs/history/MATRIX.md)仅供追溯。
+本版 Orcad 为 `0.1.0+46192504300e`。请以 [发布参考清单](build/release-reference.json) 中的完整 Web 摘要区分同一服务版本的不同前端。上游来源与许可见 [THIRD_PARTY.md](THIRD_PARTY.md)。[历史开发计划](docs/history/PLAN.md)和[测试矩阵](docs/history/MATRIX.md)仅供追溯。
