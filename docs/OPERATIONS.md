@@ -58,7 +58,12 @@
 
 ### 原生 CLI
 
-Claude Code、Codex 和 agy 都用厂商原版 CLI，可用工具、读写文件、附件、技能和 TUI 终端模式。Codex 随服务器包提供（`/server/bin/codex` → `codex-native`）。Claude Code 和 agy 不随包提供：运维把原版二进制放进站点目录 `support/agent-cli/bin/`，控制器只读挂载到容器的 `/agent-cli`，并把 `/agent-cli/bin` 放在 `PATH` 最前。没有这个目录时，界面会按上游逻辑提示未安装。
+Claude Code、Codex 和 agy 都用厂商原版 CLI，可用工具、读写文件、附件、技能和 TUI 终端模式。Codex 随服务器包提供（`/server/bin/codex` → `codex-native`）。以下厂商二进制不随包提供，需要运维放置：
+
+- `claude`、`agy`：放进站点的 `support/server/bin/`（容器内为 `/server/bin`，已在 `PATH` 上），换版本时不用重建容器。也可以放在 `support/agent-cli/bin/`，由控制器只读挂载到 `/agent-cli`，并放在 `PATH` 最前。新增这个挂载要重建容器。
+- `codex-code-mode-host`：Codex 0.178 的工具（shell、读文件）依赖它，要放在 `codex-native` 旁边。取自同版本 `@openai/codex-linux-arm64` 包的 `vendor/aarch64-unknown-linux-musl/bin/`。缺少时 Codex 会报 “shell tool failed to start”。
+
+没有放置这些文件时，界面按上游逻辑提示未安装。
 
 三家 CLI 默认用公司账号，成员不需要自己登录，见下文「公司账号」。
 
@@ -68,11 +73,19 @@ Claude Code、Codex 和 agy 都用厂商原版 CLI，可用工具、读写文件
 
 容器默认 `--network=none`。开放步骤：
 
-1. 建一个专用网络并关闭容器互通：`docker network create -o com.docker.network.bridge.enable_icc=false orca-team-egress`。控制器拒绝 `host`、`bridge` 和 `none`。
-2. 在宿主机防火墙（`DOCKER-USER` 链）拒绝该网段访问宿主机和内网地址，只放行公网。否则容器能访问宿主机上监听的 PostgreSQL、门户内部端口和 Qwen 服务。这一步要 root，控制器不做。
+1. 建一个专用网络，关闭容器互通，并固定网桥名：`docker network create -o com.docker.network.bridge.enable_icc=false -o com.docker.network.bridge.name=orca-egress0 --subnet 172.30.250.0/24 orca-team-egress`。控制器拒绝 `host`、`bridge` 和 `none`。
+2. 用 root 安装防火墙（[platform/site/egress-firewall](../platform/site/egress-firewall) 和 [orca-team-egress-firewall.service](../platform/site/orca-team-egress-firewall.service)）。没有这一步，容器能访问宿主机上的 SSH、PostgreSQL、门户内部端口、Qwen 服务以及局域网：
+   ```bash
+   sudo install -m 0755 platform/site/egress-firewall /usr/local/sbin/orca-team-egress-firewall
+   sudo install -m 0644 platform/site/orca-team-egress-firewall.service /etc/systemd/system/
+   sudo systemctl daemon-reload && sudo systemctl enable --now orca-team-egress-firewall
+   ```
+   规则在 `DOCKER-USER` 里丢弃该网桥发往私有、局域网、CGNAT/tailnet、链路本地和组播地址的包，并拒绝任何发往成员容器的新连接。`INPUT` 链里丢弃该网桥发往宿主机本身的包。systemd 单元在开机时、Docker 启动之后重新加载规则。撤销方法：`sudo systemctl disable --now orca-team-egress-firewall`。
 3. 写 `conf/egress-network`（网络名）和 `conf/egress-members.json`（允许的 actor ID 列表），重启控制器服务。
 
-之后每次唤醒或进入工作台，控制器按名单把容器接入或移出该网络，不重建容器。从名单删掉某人，下次进入时就断网。项目工作台始终不联网。浏览器、MCP、连接器、插件下载和厂商登录都需要外网。
+成员容器的外网是宿主机出口直连，不经过宿主机上的代理（127.0.0.1 的代理端口对容器不可达，也被上面的规则挡住）。宿主机只能经代理访问的站点，成员在容器里也访问不到。三家云端模型不受影响，因为它们走 `/link` 下的公司账号代理，不需要外网。
+
+之后每次唤醒或进入工作台，控制器按名单把容器接入或移出该网络，不重建容器。从名单删掉某人，下次进入时就断网。项目工作台始终不联网。不开外网时，三家云端模型、本地 Qwen、文件、Git 本地操作和终端仍可用。需要联网的功能不可用，包括 MCP 和连接器、插件与技能下载、`git push/pull` 到远端、`npm`/`pip` 安装、浏览器工具、Webhooks 和 SSH。
 
 `--container-memory` 和 `--container-pids` 可放宽默认的 1g 内存和 192 个进程，浏览器类 MCP 一般需要 2g 和 512 以上。
 
