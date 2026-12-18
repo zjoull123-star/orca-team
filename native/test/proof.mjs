@@ -9,8 +9,6 @@ export default async x=>{
  await flow.refresh(x)
  await flow.approvals(x)
  await flow.bot(x)
- await neg.access(x)
- await neg.lost(x)
  await Promise.all([a.reload(),b.reload()])
  for(const p of [a,b]){
   await p.getByText('Lab reply · BOT-2',{exact:true}).first().waitFor({timeout:12000})

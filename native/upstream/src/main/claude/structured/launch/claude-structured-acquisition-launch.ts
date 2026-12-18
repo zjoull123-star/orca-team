@@ -1,5 +1,3 @@
-import {assertTeamClaude} from '../../../bots/team-execution'
-import {claudeLaunchSkipsPermissions} from './claude-structured-spawn-options'
 import type { ClaudeNamingGeneration } from '../../conversation-naming/claude-naming-generation'
 import { claudeProviderHandle } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import { AgentSessionAcquisitionExitUnprovenError } from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-acquisition-errors'
@@ -146,11 +144,6 @@ export async function resolveClaudeAcquisitionLaunch(args: {
       effortFlag,
       flagSettingsControl
     })
-    const mode =
-      !claudeLaunchSkipsPermissions(sdkOptions) && sdkOptions.permissionMode === 'default'
-        ? input.permissionMode
-        : undefined
-    assertTeamClaude(sessionId, mode, input.launch?.location.workspaceId)
     // Each suggestion is a model request only this launch option stops, so no reader leaves it out.
     if (!callbacks.promptSuggestionsRead?.(sessionId)) {
       delete sdkOptions.promptSuggestions

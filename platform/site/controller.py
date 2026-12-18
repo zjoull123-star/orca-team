@@ -1,4 +1,10 @@
-"""Single-user, no-network test deployment. Never runs on the existing VM or touches its registry."""
+"""Single-user test deployment. Never runs on the existing VM or touches its registry.
+Optional, operator-owned inputs (absent means unchanged behaviour: no network,
+no native agent CLI mount):
+  support/agent-cli/bin/    native claude, agy, ... mounted read-only at /agent-cli
+  conf/egress-network       name of a dedicated Docker network (ICC disabled)
+  conf/egress-members.json  JSON list of actor IDs that may use it
+"""
 import importlib.util as util, subprocess as sp, os, stat, uuid, socketserver, threading, time, sys, json, hashlib, logging
 from pathlib import Path
 os.umask(0o077)
@@ -110,4 +116,7 @@ if __name__=='__main__':
         gen=json.loads(old.read_bytes())['generation']
         if (site/'links'/gen).exists(): attach(gen)
     sys.argv=[str(spec.origin),'--root',str(site),'--tools',str(app/'node'),'--server',str(server),'--image',image,'--artifact-version',(server/'orcad/.version').read_text().strip()]
+    if (base/'support/agent-cli/bin').is_dir():sys.argv+=['--agent-clis',str(base/'support/agent-cli')]
+    if (base/'conf/egress-network').is_file():
+        sys.argv+=['--egress-network',(base/'conf/egress-network').read_text().strip(),'--egress-members',str(base/'conf/egress-members.json')]
     m.main()

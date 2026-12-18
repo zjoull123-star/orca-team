@@ -101,8 +101,8 @@ python3 -IB scripts/rebuild.py --inputs "$INPUTS" --out "$OUT" --snapshot --smok
 
 | 检查项 | 预期结果 |
 | --- | --- |
-| Orcad 与 Web | `0.1.0+689585053a73`、2,061 个前端文件，Web 摘要为 `f431f513209b3ff3f53d5e08fc9417d51afb6b4a7d17c04d87ac4fc5fd389ffb` |
-| 目录摘要 | 8 组 `Matched`，包括完整 CLI 的 527 个文件和门户 `src` 的 31 个文件 |
+| Orcad 与 Web | `0.1.0+46192504300e`、2,061 个前端文件，Web 摘要为 `9ee6c89cb8ecbf29209fca88f96b9840ed1ce88139b8414e86e96b892d8dae40` |
+| 目录摘要 | 8 组 `Matched`，包括完整 CLI 的 527 个文件和门户 `src` 的 32 个文件 |
 | `--smoke` | 普通成员管理权限被拒绝、切换账号后过期读数被丢弃、Claude 和 Codex 模拟回复成功、agy 仅查询用量 |
 | 最后一行 | `Build complete. No deployment or provider calls.` |
 
@@ -113,6 +113,6 @@ python3 -IB scripts/rebuild.py --inputs "$INPUTS" --out "$OUT" --snapshot --smok
 
 ## 跟进上游
 
-`native/upstream` 已包含适配改动，日常构建直接使用。查阅 [53 文件增量](../patches/orca-1.4.310-team.patch) 和 [各文件摘要](../build/upstream-changes.json) 可以定位原版差异。
+`native/upstream` 已包含适配改动，日常构建直接使用。查阅 [26 文件增量](../patches/orca-1.4.310-team.patch) 和 [各文件摘要](../build/upstream-changes.json) 可以定位原版差异。
 
 需要独立重放时，在仓库外的空目录解开 `kit/source/orca.tar.zst` 与 `kit/source/cli-upstream-inputs.tar.zst`，两者放在同一目录。将 `PATCH` 设为本仓库补丁的绝对路径，在解开的原版目录运行 `git apply -p2 --check "$PATCH"`，成功后再执行 `git apply -p2 "$PATCH"`。请勿在已适配的源码上重复应用。

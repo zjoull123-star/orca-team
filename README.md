@@ -4,7 +4,7 @@ Orca Team 把桌面工作台、手机端、团队项目和公司的订阅账号�
 
 本版以 Orca 1.4.310 为基础，目标平台是 Linux ARM64。电脑使用原版桌面 Web，手机使用 Expo。两端连接同一个工作台，可以接续会话、处理审批、修改 Bot 的模型和思考强度。个人工作台休眠后，从门户重新进入会唤醒原实例。
 
-- **成员**在工作台直接选用 Claude Code、Codex、Antigravity（agy）或本地 Qwen。云端型号和可选强度随当前订阅动态获取。
+- **成员**在自己的工作台使用上游 Orca 的全部方法，以原生 CLI 运行 Claude Code、Codex 和 Antigravity（agy），默认使用公司管理后台选定的公司账号（凭据留在宿主机，按请求注入）；本地 Qwen 作为 Codex 的 `qwen` 配置档。外网按成员单独开放，见[运行说明](docs/OPERATIONS.md#工作台里的原版功能)。
 - **管理员**在「公司管理后台 → 订阅管理」选择公司账号，查看已用、剩余额度及重置时间。普通成员看不到这些账号和统计。
 
 ## 从干净源码开始
@@ -50,4 +50,4 @@ python3 -IB scripts/rebuild.py --inputs "$INPUTS" --out "$OUT" --snapshot --smok
 
 ## 版本与许可
 
-本版 Orcad 为 `0.1.0+689585053a73`。请以 [发布参考清单](build/release-reference.json) 中的完整 Web 摘要区分同一服务版本的不同前端。上游来源与许可见 [THIRD_PARTY.md](THIRD_PARTY.md)。[历史开发计划](docs/history/PLAN.md)和[测试矩阵](docs/history/MATRIX.md)仅供追溯。
+本版 Orcad 为 `0.1.0+46192504300e`。请以 [发布参考清单](build/release-reference.json) 中的完整 Web 摘要区分同一服务版本的不同前端。上游来源与许可见 [THIRD_PARTY.md](THIRD_PARTY.md)。[历史开发计划](docs/history/PLAN.md)和[测试矩阵](docs/history/MATRIX.md)仅供追溯。

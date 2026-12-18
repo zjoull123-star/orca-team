@@ -1,24 +1,24 @@
 {
   "files": {
-    "native/upstream/out/mobile-web/manifest.json": "58fbe08633dbe12085f5abffbae2c5f624377cdb652f9979ddeaa6036e5b204f",
+    "native/upstream/out/mobile-web/manifest.json": "dca6a7981068eca63382bba6e982ebfd9513b770254a7fe9a9a69b3a423af901",
     "src/accounts-client.mjs": "39bc97a40c64cbc287a375d9e44254f8dfd71d6591dff4731edb40824e410b40",
     "src/agy-guard": "1ba6926badcafcf9ac51f8f0071390bfdebe885b4a31235742901ae65280b94c",
     "src/subscription-native.cjs": "5ef47838a814f36651bfe70a2dab330c08f8a40edda3ae6f9bef911663e1c4be",
     "team/web03/edge/provider-links.mjs": "813ee8c27dcd6911b358a75f3dec2c6c2341cb3fdcc1b3d63b07b585020e2391"
   },
   "format": "orca-team-source-reference-1",
-  "patch": "83868a689edc546408c6e79afab44a99a919fd3cf80d04a2c0be187b7b622e14",
+  "patch": "6b498c463f95a085c8d22bf5901d5117a291b00d769a746b96c32cbba12b7409",
   "projectOverlay": "82eaf7c19a7aba3392c1b81705e5d8b702e50613bb0df1dc2a68a3e51f0b1adf",
   "projectParent": "aa369bb493b05e5429f4f402384588c4129751cf0055c9d11973328b6df8595e",
-  "server": "0.1.0+689585053a73",
+  "server": "0.1.0+46192504300e",
   "trees": {
     "native/account-runtime": {
       "count": 40,
       "firstLevel": null,
-      "sha256": "d2a9460b5d15dea5afded81cf5e0424af3ed1bc73449020f5689eb83eafe2997"
+      "sha256": "acf583308d25fd15578ed06cc90ebe0012541a18a5d6de1cb2a4f4c66595bbf1"
     },
     "native/lab/program": {
-      "count": 98,
+      "count": 99,
       "firstLevel": [
         "bin",
         "packages",
@@ -26,12 +26,12 @@
         "scripts",
         "share"
       ],
-      "sha256": "555c523a591d511fa397b6adaec21414c66a3b6ac0e4b6ddf71fd0eeedf60355"
+      "sha256": "4d676e8b749479289c582336d5e9f5f76991beb34808b7a5e047072242107351"
     },
     "native/lab/program/orca": {
-      "count": 333,
+      "count": 329,
       "firstLevel": null,
-      "sha256": "6b770a12b8aa5cca459170ec9b5cffdb29d3d3c18e3d0e987c34e743b68a9da2"
+      "sha256": "2fb05f45782fa9530631104e95c039e8a6bc3358fac69c2c4bdfaca4970936e2"
     },
     "native/upstream/out/cli": {
       "count": 527,
@@ -39,7 +39,7 @@
       "sha256": "5b5b43e3b799ea52843315af9f38a2a3ac875d3193f25bff5dad2d3a574a536c"
     },
     "profiles/base/program": {
-      "count": 107,
+      "count": 108,
       "firstLevel": [
         "bin",
         "packages",
@@ -47,17 +47,17 @@
         "scripts",
         "share"
       ],
-      "sha256": "f1ec79e1c8872a57af73cdea19f7329a2f6d422fddcfcbdf147f82c1ceb0d05d"
+      "sha256": "4f3fc447b0d665fe094449854e3ac505a1b7ed7a86ec29a9198770e58350a7af"
     },
     "src": {
-      "count": 31,
+      "count": 32,
       "firstLevel": null,
-      "sha256": "a0e6eeb065a889fd018fd1d0ffb8f4ef018acda983084947444e916ad61b7929"
+      "sha256": "7ec4b7dd5edb8025b71f290a89ce991d7c47dc08fe20da6f89febf4d96984e68"
     },
     "stage/dist": {
       "count": 2063,
       "firstLevel": null,
-      "sha256": "fb47303f64abe120aef55fd604c644b802160693a40bdb79933ea0f08d82358c"
+      "sha256": "420403c763b793608b85099a1fee86c16461112126fad94ee19065c187c7fcf0"
     },
     "team/program": {
       "count": 107,
@@ -68,10 +68,10 @@
         "scripts",
         "share"
       ],
-      "sha256": "b10ac849842148a052224ab91da5d865a68c0fbd0582df412d557eedd661bbd0"
+      "sha256": "ed76a4f0f82ad3db188c250b43d6549f0f0e087e9203b9b3ae3344e70abe2899"
     }
   },
   "webCatalog": {
-    "0.1.0+689585053a73": "f431f513209b3ff3f53d5e08fc9417d51afb6b4a7d17c04d87ac4fc5fd389ffb"
+    "0.1.0+46192504300e": "9ee6c89cb8ecbf29209fca88f96b9840ed1ce88139b8414e86e96b892d8dae40"
   }
 }

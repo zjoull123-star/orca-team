@@ -51,20 +51,7 @@ import { CodexResetConfirmation } from '../../status-bar/accounts/CodexResetCred
 import { useAutomaticAccountSwitching } from './providers/AutomaticAccountSwitchingSetting'
 import { appStoreActions } from '@/store/actions'
 
-export function AccountsPane(props: AccountsPaneProps): React.JSX.Element {
-  const portal = document.querySelector<HTMLMetaElement>('meta[name=team-portal]')?.content
-  if (portal && document.querySelector('meta[name=team-release]')) {
-    return <div className="space-y-3 p-4">
-      <h3 className="text-base font-medium">订阅账号</h3>
-      <p>公司管理员统一管理 Claude Code、Codex 和 Antigravity 订阅。成员直接在工作区选择模型。</p>
-      <a className="underline" rel="noopener noreferrer" target="_blank"
-        href={new URL('/admin/subscriptions',portal).href}>打开公司管理后台 ↗</a>
-    </div>
-  }
-  return <ProviderAccountsPane {...props} />
-}
-
-function ProviderAccountsPane({
+export function AccountsPane({
   settings,
   updateSettings,
   updateSettingsOrThrow,

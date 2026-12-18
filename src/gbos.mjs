@@ -1,6 +1,7 @@
 import {accountDirectory} from './account-directory.mjs'
 import {accountRoutes} from './account-routes.mjs'
 import {workspaceTools} from './workspace.mjs'
+import {providerProxy} from './provider-proxy.mjs'
 import {createPersonalWake,personalOpen} from './personal-wake.mjs'
 import {admitsRelease} from '../stage/edge/local.mjs'
 import {createPanel} from './panel.mjs'
@@ -154,6 +155,10 @@ const personalWake=createPersonalWake({
  report:(phase,ms)=>console.info('personal readiness',phase,ms)
 })
 await safeListen(workspace.server,resolve('state/native/links',expected,'team-cli.sock'))
+// The member's native Claude, Codex and agy use the company accounts selected in
+// the admin console. Credentials stay on this host; see src/provider-proxy.mjs.
+const provider=providerProxy({accounts,actor})
+await safeListen(provider.server,resolve('state/native/links',expected,'team-provider.sock'))
 const prefix={project:'__Host-session=',portal:'__Host-session=',desk:'__Host-workbench='}
 const tag=role=>role==='project'?'__Host-r2t30project=':'__Host-r2t28'+role+'='
 function retire(id){
@@ -424,6 +429,7 @@ async function stop(){
  if(stopping)return
  stopping=true
  workspace.close()
+ provider.close()
  tools.revoke()
  web.close()
  for(const id of sessions.keys())retire(id)

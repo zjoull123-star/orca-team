@@ -212,9 +212,7 @@ export function useAgentLaunchPickerInventorySource(
     model.state === 'settled'
       ? agentPickerEntriesFromRows(
           model.rows,
-          (model.detection.detectedIds ?? []).filter((agent) =>
-            typeof document === 'undefined' || !document.querySelector('meta[name="team-release"]') ||
-            !['claude', 'codex', 'antigravity'].includes(agent)),
+          model.detection.detectedIds ?? [],
           (agent) => agentPickerChoiceSeeds(agent, defaults),
           getAgentLabel,
           model.defaultTuiAgent

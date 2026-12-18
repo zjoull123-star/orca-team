@@ -1,5 +1,6 @@
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { AccountsPane } from '../accounts/AccountsPane'
+import { TeamCompanyAccounts, teamPortal } from '@/web/team-company-accounts'
 import { getProviderAccountsOwnerKey } from '@/runtime/provider-accounts/observations/runtime-provider-accounts-client'
 import { AgentsPane } from '../agents/AgentsPane'
 import { AgentDefaultSurfaceSection } from '../agents/surfaces/AgentDefaultSurfaceSection'
@@ -117,7 +118,9 @@ export function renderAccountsSettingsSection(
       )}
       searchEntries={navigation.getSectionSearchEntries('accounts')}
     >
-      {!view.isSectionMounted('accounts') ? null : !model.settingsHostScope.available ? (
+      {!view.isSectionMounted('accounts') ? null : teamPortal() ? (
+        <TeamCompanyAccounts portal={teamPortal()!} />
+      ) : !model.settingsHostScope.available ? (
         <SettingsHostScopeUnavailableNotice />
       ) : wslHostDistro ? (
         // A WSL host's orcad has no account services; this desktop owns its distro's accounts.

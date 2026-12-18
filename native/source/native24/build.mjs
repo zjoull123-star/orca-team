@@ -10,10 +10,9 @@ const root = process.env.ORCA_ROOT || path.resolve("../upstream");
 const require = createRequire(root + "/package.json");
 const base = root + "/out/mobile-web/";
 const { assets, buildId, routes, desktopVersion } = require(base + "manifest.json");
-if (
-  desktopVersion !== "1.4.310" ||
-  buildId !== "52601b4008256504694d732f78f660855909e9303faa152639fa96350590b4ed"
-)
+// The bundle ID changes with any mobile source edit; the per-asset digests
+// below still bind every file to this build's own manifest.
+if (desktopVersion !== "1.4.310" || !/^[0-9a-f]{64}$/.test(buildId))
   throw Error("Unexpected bundle");
 for (const a of assets) {
   if (

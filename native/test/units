@@ -1,7 +1,5 @@
 set -eu
-upstream/node_modules/.bin/esbuild test/claude.mjs --bundle --platform=node --format=esm --target=node24 --outfile=lab/claude.mjs --log-level=warning
-node lab/claude.mjs
-upstream/node_modules/.bin/esbuild test/guard.ts --bundle --platform=node --target=node24 --outfile=lab/guard.cjs --log-level=warning
-node lab/guard.cjs
-upstream/node_modules/.bin/esbuild test/bot-models.ts --bundle --platform=node --target=node24 --outfile=lab/bot-models.cjs --log-level=warning
-node lab/bot-models.cjs
+# Offline unit checks (run from native/).
+python3 -IB test/member-runtime.py
+node test/bot-routing.mjs
+node --test ../lab/provider-proxy.test.mjs
