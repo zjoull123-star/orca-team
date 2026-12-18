@@ -80,10 +80,26 @@ Claude Code、Codex 和 agy 都用厂商原版 CLI，可用工具、读写文件
    sudo install -m 0644 platform/site/orca-team-egress-firewall.service /etc/systemd/system/
    sudo systemctl daemon-reload && sudo systemctl enable --now orca-team-egress-firewall
    ```
-   规则在 `DOCKER-USER` 里丢弃该网桥发往私有、局域网、CGNAT/tailnet、链路本地和组播地址的包，并拒绝任何发往成员容器的新连接。`INPUT` 链里丢弃该网桥发往宿主机本身的包。systemd 单元在开机时、Docker 启动之后重新加载规则。撤销方法：`sudo systemctl disable --now orca-team-egress-firewall`。
+   规则在 `DOCKER-USER` 里丢弃该网桥发往私有、局域网、CGNAT/tailnet、链路本地和组播地址的包，并拒绝任何发往成员容器的新连接。`INPUT` 链里丢弃该网桥发往宿主机本身的包，唯一例外是成员外网代理 `172.30.250.1:3128` 的新连接（见第 4 步）。`OUTPUT` 链里的 `ORCA-EGRESS-PROXY-OUT` 只约束 `orca-egress-proxy` 用户：除本机 DNS（127.0.0.53:53）外，它发往上述私有地址的连接一律拒绝。systemd 单元在开机时、Docker 启动之后重新加载规则。撤销方法：`sudo systemctl disable --now orca-team-egress-firewall`。
 3. 写 `conf/egress-network`（网络名）和 `conf/egress-members.json`（允许的 actor ID 列表），重启控制器服务。
+4. 成员外网代理（可选，测试站已装）。宿主机代理（mihomo，`127.0.0.1:7890`）对私有地址直连，不能直接开放给容器。另起一个只听网桥地址的 mihomo 实例（[egress-proxy.yaml](../platform/site/egress-proxy.yaml)、[orca-team-egress-proxy.service](../platform/site/orca-team-egress-proxy.service)），以 `orca-egress-proxy` 用户运行：
+   ```bash
+   sudo useradd --system --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin orca-egress-proxy
+   sudo install -d -m 0755 /etc/orca-team-egress-proxy
+   sudo install -m 0644 platform/site/egress-proxy.yaml /etc/orca-team-egress-proxy/config.yaml
+   sudo install -m 0644 platform/site/orca-team-egress-proxy.service /etc/systemd/system/
+   sudo /usr/local/sbin/orca-team-egress-firewall apply   # 用户存在后才会加 OUTPUT 规则
+   sudo systemctl daemon-reload && sudo systemctl enable --now orca-team-egress-proxy
+   ```
+   - 只监听 `172.30.250.1:3128`（HTTP 代理，无 SOCKS、无控制端口），只接受 172.30.250.0/24 的来源，不对局域网开放。
+   - 出口节点从 `/etc/mihomo/config.yaml` 的 `proxies` 读取（`SAFE_PATHS=/etc/mihomo`），不复制凭据；大陆地址直连，其余走该节点。
+   - 先解析域名再匹配规则，目的地为 127/8、10/8、172.16/12、192.168/16、100.64/10、169.254/16 等私有地址的请求直接拒绝，指向私有地址的域名同样被拒（包括 tailnet 名称）。即便域名在拨号时被重新解析成私有地址，内核里的 `ORCA-EGRESS-PROXY-OUT` 也会拒绝。
+   - 另外拒绝 `oauth2.googleapis.com`、`www.googleapis.com`、`play.googleapis.com`：agy 在后台用占位令牌访问它们，拿到 401 后刷新失败会丢掉会话，连带公司账号代理也失败。开代理之前这些地址本来就连不上。
+   - 依赖防火墙单元（`Requires=`），防火墙停了代理也停。
+   - 成员容器由 `personal-start.sh` 设置 `HTTP_PROXY`/`HTTPS_PROXY`（大小写两套）为 `http://172.30.250.1:3128`，`NO_PROXY=127.0.0.1,localhost,::1`。三家模型的公司账号中转（`127.0.0.1:6790`）、Qwen 中转和工作台自身都走回环，不经代理。每次启动或唤醒都由启动脚本重新设置。未开外网的成员没有网络，这些变量不起作用。容器环境里设 `ORCA_TEAM_EGRESS_PROXY=`（空）可关闭，设成其他地址可改用别的代理。
+   - 撤销：`sudo systemctl disable --now orca-team-egress-proxy`，再把旧版防火墙脚本装回去并 `apply`（或保留新脚本，只是 3128 上不再有服务）。启动脚本里的变量可以留着：代理不在时，经代理的请求立即失败，不影响三家模型。
 
-成员容器的外网是宿主机出口直连，不经过宿主机上的代理（127.0.0.1 的代理端口对容器不可达，也被上面的规则挡住）。宿主机只能经代理访问的站点，成员在容器里也访问不到。三家云端模型不受影响，因为它们走 `/link` 下的公司账号代理，不需要外网。
+成员容器默认直连外网，宿主机只能经代理访问的站点（如 api.anthropic.com）直连访问不到；工具读取 `HTTPS_PROXY` 后经第 4 步的成员外网代理访问。宿主机自己的代理端口（127.0.0.1:7890）对容器仍不可达。三家云端模型不受影响，因为它们走 `/link` 下的公司账号代理，不需要外网。
 
 之后每次唤醒或进入工作台，控制器按名单把容器接入或移出该网络，不重建容器。从名单删掉某人，下次进入时就断网。项目工作台始终不联网。不开外网时，三家云端模型、本地 Qwen、文件、Git 本地操作和终端仍可用。需要联网的功能不可用，包括 MCP 和连接器、插件与技能下载、`git push/pull` 到远端、`npm`/`pip` 安装、浏览器工具、Webhooks 和 SSH。
 
