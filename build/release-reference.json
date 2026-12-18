@@ -3,8 +3,8 @@
     "native/upstream/out/mobile-web/manifest.json": "58fbe08633dbe12085f5abffbae2c5f624377cdb652f9979ddeaa6036e5b204f",
     "src/accounts-client.mjs": "39bc97a40c64cbc287a375d9e44254f8dfd71d6591dff4731edb40824e410b40",
     "src/agy-guard": "1ba6926badcafcf9ac51f8f0071390bfdebe885b4a31235742901ae65280b94c",
-    "team/web03/edge/provider-links.mjs": "813ee8c27dcd6911b358a75f3dec2c6c2341cb3fdcc1b3d63b07b585020e2391",
-    "src/subscription-native.cjs": "5ef47838a814f36651bfe70a2dab330c08f8a40edda3ae6f9bef911663e1c4be"
+    "src/subscription-native.cjs": "5ef47838a814f36651bfe70a2dab330c08f8a40edda3ae6f9bef911663e1c4be",
+    "team/web03/edge/provider-links.mjs": "813ee8c27dcd6911b358a75f3dec2c6c2341cb3fdcc1b3d63b07b585020e2391"
   },
   "format": "orca-team-source-reference-1",
   "patch": "83868a689edc546408c6e79afab44a99a919fd3cf80d04a2c0be187b7b622e14",
@@ -33,6 +33,11 @@
       "firstLevel": null,
       "sha256": "6b770a12b8aa5cca459170ec9b5cffdb29d3d3c18e3d0e987c34e743b68a9da2"
     },
+    "native/upstream/out/cli": {
+      "count": 527,
+      "firstLevel": null,
+      "sha256": "5b5b43e3b799ea52843315af9f38a2a3ac875d3193f25bff5dad2d3a574a536c"
+    },
     "profiles/base/program": {
       "count": 107,
       "firstLevel": [
@@ -43,6 +48,11 @@
         "share"
       ],
       "sha256": "f1ec79e1c8872a57af73cdea19f7329a2f6d422fddcfcbdf147f82c1ceb0d05d"
+    },
+    "src": {
+      "count": 31,
+      "firstLevel": null,
+      "sha256": "a0e6eeb065a889fd018fd1d0ffb8f4ef018acda983084947444e916ad61b7929"
     },
     "stage/dist": {
       "count": 2063,

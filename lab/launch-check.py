@@ -6,7 +6,8 @@ base=Path(__file__).resolve().parents[1]
 with tempfile.TemporaryDirectory(dir=base/'lab') as tmp:
     root=Path(tmp)
     (root/'src').mkdir()
-    for name in ['turn.mjs','selection.mjs','cli.mjs']:
+    for name in ['turn.mjs','selection.mjs','cli.mjs','model-selection.mjs',
+                 'agy-discovery.mjs','bot-models.json','subscription-native.cjs']:
         shutil.copy2(base/'src'/name,root/'src'/name)
     folder=root/'state/profiles'/('f'*64)
     for path in ['.npm-global/bin','.local/bin','tmp','managed-a','managed-b']:
@@ -25,6 +26,16 @@ if engine=='agy':
     assert os.environ['AGY_CLI_FORCE_FILE_TOKEN_STORAGE']=='1'
 """
     (root/'src/quota.py').write_text(test+"\nprint(json.dumps({'verified':True,'remaining':79}))")
+    # Exercise the built subscription reader, never the installed provider.
+    guard=root/'src/agy-guard'
+    guard.write_text('#!/usr/bin/python3 -IB\n'+test.replace('engine=sys.argv[1]',"engine='agy'")+"""
+assert sys.argv[1:]==['usage','--json']
+import json
+bucket=dict(id='gemini-weekly',name='Weekly',window='weekly',remaining_fraction=0.75)
+group=dict(name='Gemini Models',buckets=[bucket])
+print(json.dumps(dict(status='SUCCESS',num_turns=0,command=dict(name='usage',data=dict(groups=[group])))))
+""")
+    guard.chmod(0o700)
     for engine,relative,config in [('claude','.local/bin/claude','managed-b'),('codex','.npm-global/bin/codex','managed-a'),('agy','unused',None)]:
         path=folder/relative
         if engine!='agy':
@@ -45,7 +56,9 @@ if engine=='agy':
             p.stdin.flush()
             ready=json.loads(p.stdout.readline())
             if engine=='agy':
-                assert ready['kind']=='limits' and ready['quota']['verified']
+                quota=ready['quota']
+                assert ready['kind']=='limits' and quota['status']=='ok' and quota['provider']=='antigravity'
+                assert quota['buckets'][0]['usedPercent']==25
             else:
                 assert ready['kind']=='ready'
                 p.stdin.write('proceed\n')

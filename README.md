@@ -2,23 +2,36 @@
 
 Orca Team 把桌面工作台、手机端、团队项目和公司的订阅账号管理接到同一个门户。成员在自己的工作区处理任务，选择要发布的成果交给同事。公司管理员统一选择订阅，成员直接在工作区选模型。
 
-本仓库整理自 R2 测试版，包含可阅读、可修改的源码和构建工具。当前基线为 Orca 1.4.310，Linux ARM64，Orcad `0.1.0+689585053a73`。构建默认使用示例域名，不会接入真实站点。
+本版以 Orca 1.4.310 为基础，目标平台是 Linux ARM64。电脑使用原版桌面 Web，手机使用 Expo。两端连接同一个工作台，可以接续会话、处理审批、修改 Bot 的模型和思考强度。个人工作台休眠后，从门户重新进入会唤醒原实例。
 
-## 开始开发
+- **成员**在工作台直接选用 Claude Code、Codex、Antigravity（agy）或本地 Qwen。云端型号和可选强度随当前订阅动态获取。
+- **管理员**在「公司管理后台 → 订阅管理」选择公司账号，查看已用、剩余额度及重置时间。普通成员看不到这些账号和统计。
 
-在仓库根目录使用 Python 3.11 或更高版本检查源码。此步骤不联网，也不会启动服务。
+## 从干净源码开始
+
+| 目标 | 需要准备 | 入口 |
+| --- | --- | --- |
+| 检查公开源码 | Git、Python 3.11+ | 下方第一组命令 |
+| 完整复建本版程序 | Linux ARM64 普通用户、系统工具、473 项锁定输入 | [离线依赖、编译与故障处理](docs/BUILD.md) |
+| 将程序部署到受管站点 | 通过校验的构建目录、站点配置、数据库、挂载和版本回退材料 | [部署与回退](docs/DEPLOY.md) |
+| 使用或维护工作台 | 已登记身份和已配置的运行环境 | [运行说明](docs/OPERATIONS.md) |
 
 ```bash
+git clone https://github.com/zjoull123-star/orca-team.git
+cd orca-team
+git rev-parse HEAD
 python3 -IB scripts/verify.py --snapshot
 ```
 
-已有离线依赖目录时，在 Linux ARM64 上用普通用户构建。将 `INPUTS` 指向按[离线构建说明](docs/BUILD.md)准备的私有目录，`OUT` 指向仓库外尚不存在的目录。
+**公开仓库本身不能独立完成离线构建。** 请向维护者取得与 [输入锁](build/inputs.lock.json) 匹配的私有依赖包。包中包括离线包缓存、编译工具和按摘要复用的原生组件。已有解开的依赖目录时，在仓库根目录运行以下命令。若目录不同，先修改第一行。
 
 ```bash
-python3 -IB scripts/rebuild.py --inputs "$INPUTS" --out "$OUT"
+INPUTS="$HOME/orca-build/inputs"
+OUT="$(mktemp -d "$HOME/orca-build.XXXXXXXX")/output"
+python3 -IB scripts/rebuild.py --inputs "$INPUTS" --out "$OUT" --snapshot --smoke
 ```
 
-编译会生成桌面和手机资源、Orcad 服务和启动器、订阅管理服务与页面、Team 网关及本地 CLI。个人身份、历史数据、服务配置、厂商程序、构建缓存和镜像独立保管。只有源码时可做代码审阅与基础检查，完整离线构建还需要锁定的外部依赖。
+成功时最后一行是 `Build complete. No deployment or provider calls.`。构建不会安装服务或发送模型消息。站点账号、密钥、数据库、设备绑定和用户卷单独保管。复建程序不能恢复这些数据。
 
 ## 代码地图
 
@@ -35,9 +48,6 @@ python3 -IB scripts/rebuild.py --inputs "$INPUTS" --out "$OUT"
 | [scripts](scripts) · [build](build) | 构建、依赖清单、上游差异和导出检查 |
 | [tests](tests) · [native/test](native/test) | 协作交接、项目能力、跨端与账号管理的隔离验证材料 |
 
-## 使用边界
+## 版本与许可
 
-- 管理员在「公司管理后台 → 订阅账号」管理 Claude Code、Codex 和 Antigravity。普通成员在「工作区对话」中选择云端服务或本地 Qwen。更换订阅后保留个人记录，新账号从下一条消息开始接收上下文。
-- 项目成员各自使用工作副本，显式发布的版本和讨论才进入团队协作。上游工作台的部分 RPC 在受管环境下受限，云端 CLI 入口用于文字对话。
-- [构建与核对](docs/BUILD.md)说明如何从干净源码复建。[运行与配置](docs/OPERATIONS.md)说明部署需要另外提供的内容。历史[开发计划](docs/history/PLAN.md)和[测试矩阵](docs/history/MATRIX.md)保留阶段背景。
-- 上游许可和来源见 [THIRD_PARTY.md](THIRD_PARTY.md)。建议先使用公司私有仓库，按团队权限分配访问。
+本版 Orcad 为 `0.1.0+689585053a73`。请以 [发布参考清单](build/release-reference.json) 中的完整 Web 摘要区分同一服务版本的不同前端。上游来源与许可见 [THIRD_PARTY.md](THIRD_PARTY.md)。[历史开发计划](docs/history/PLAN.md)和[测试矩阵](docs/history/MATRIX.md)仅供追溯。
