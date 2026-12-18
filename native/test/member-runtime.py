@@ -39,3 +39,22 @@ with tempfile.TemporaryDirectory() as t:
     except RuntimeError: pass
     print("PASS egress: default offline, listed actor only, projects offline, reversible")
 
+
+# Member egress proxy: the start script, the proxy config and the firewall agree
+# on one bridge address and port, loopback stays direct, internal ranges are refused.
+start = (root / "team/program/services/runtime-manager/personal-start.sh").read_text()
+proxy = (root / "platform/site/egress-proxy.yaml").read_text()
+fw = (root / "platform/site/egress-firewall").read_text()
+assert "${ORCA_TEAM_EGRESS_PROXY-http://172.30.250.1:3128}" in start
+assert "NO_PROXY=127.0.0.1,localhost,::1" in start and "no_proxy=127.0.0.1,localhost,::1" in start
+assert start.index("egress_proxy=") < start.index("exec orca-ide serve")
+assert "port: 3128\n" in proxy and "bind-address: 172.30.250.1\n" in proxy and "  - 172.30.250.0/24\n" in proxy
+assert "mixed-port" not in proxy and "socks-port" not in proxy and 'external-controller: ""' in proxy
+for net in ("0.0.0.0/8", "10.0.0.0/8", "100.64.0.0/10", "127.0.0.0/8", "169.254.0.0/16", "172.16.0.0/12",
+            "192.0.0.0/24", "192.168.0.0/16", "198.18.0.0/15", "224.0.0.0/4", "240.0.0.0/4"):
+    assert f"  - IP-CIDR,{net},REJECT\n" in proxy and net in fw, net
+assert proxy.index("REJECT") < proxy.index("GEOIP,CN,DIRECT") < proxy.index("MATCH,OUT")
+assert "no-resolve" not in proxy
+assert "GW=172.30.250.1" in fw and "PROXY_PORT=3128" in fw
+assert '-s "$NET" -d "$GW" -p tcp --dport "$PROXY_PORT" -m conntrack --ctstate NEW -j ACCEPT' in fw
+print("PASS egress proxy: bridge-only listener, loopback direct, internal ranges refused")

@@ -2,15 +2,23 @@
 # Orca Team member egress: containers on the orca-egress0 bridge
 # (Docker network orca-team-egress, 172.30.250.0/24) may open connections to
 # the public Internet only. They cannot reach this host, private/LAN/tailnet
-# ranges, other containers, or receive new inbound connections.
+# ranges, other containers, or receive new inbound connections. The one host
+# port they may open is the member egress proxy (172.30.250.1:3128, see
+# egress-proxy.yaml), whose own direct dials are confined to public addresses.
 set -eu
 IF=orca-egress0
 NET=172.30.250.0/24
+GW=172.30.250.1
+PROXY_PORT=3128
+PROXY_USER=orca-egress-proxy
+PRIVATE="0.0.0.0/8 10.0.0.0/8 100.64.0.0/10 127.0.0.0/8 169.254.0.0/16 172.16.0.0/12 \
+  192.0.0.0/24 192.168.0.0/16 198.18.0.0/15 224.0.0.0/4 240.0.0.0/4"
 ipt() { iptables -w "$@"; }
 remove() {
   while ipt -C DOCKER-USER -j ORCA-EGRESS 2>/dev/null; do ipt -D DOCKER-USER -j ORCA-EGRESS; done
   while ipt -C INPUT -i "$IF" -j ORCA-EGRESS-HOST 2>/dev/null; do ipt -D INPUT -i "$IF" -j ORCA-EGRESS-HOST; done
-  for c in ORCA-EGRESS ORCA-EGRESS-HOST; do
+  while ipt -C OUTPUT -j ORCA-EGRESS-PROXY-OUT 2>/dev/null; do ipt -D OUTPUT -j ORCA-EGRESS-PROXY-OUT; done
+  for c in ORCA-EGRESS ORCA-EGRESS-HOST ORCA-EGRESS-PROXY-OUT; do
     if ipt -n -L "$c" >/dev/null 2>&1; then ipt -F "$c"; ipt -X "$c"; fi
   done
 }
@@ -22,17 +30,31 @@ apply() {
   ipt -A ORCA-EGRESS -o "$IF" -m conntrack --ctstate ESTABLISHED,RELATED -j RETURN
   ipt -A ORCA-EGRESS -o "$IF" -j DROP
   # Outbound from member containers: public addresses only.
-  for d in 0.0.0.0/8 10.0.0.0/8 100.64.0.0/10 127.0.0.0/8 169.254.0.0/16 172.16.0.0/12 \
-           192.0.0.0/24 192.168.0.0/16 198.18.0.0/15 224.0.0.0/4 240.0.0.0/4; do
+  for d in $PRIVATE; do
     ipt -A ORCA-EGRESS -i "$IF" -d "$d" -j DROP
   done
   ipt -A ORCA-EGRESS -i "$IF" ! -s "$NET" -j DROP
   ipt -I DOCKER-USER 1 -j ORCA-EGRESS
-  # Nothing on the host itself (SSH, PostgreSQL, portal, Qwen, proxy, ...).
+  # Nothing on the host itself (SSH, PostgreSQL, portal, Qwen, host proxy, ...)
+  # except new connections to the member egress proxy.
   ipt -N ORCA-EGRESS-HOST
   ipt -A ORCA-EGRESS-HOST -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
+  ipt -A ORCA-EGRESS-HOST -s "$NET" -d "$GW" -p tcp --dport "$PROXY_PORT" -m conntrack --ctstate NEW -j ACCEPT
   ipt -A ORCA-EGRESS-HOST -j DROP
   ipt -I INPUT 1 -i "$IF" -j ORCA-EGRESS-HOST
+  # The egress proxy's own traffic: replies, the local DNS stub, then public
+  # addresses only, so a name that re-resolves to a private address still fails.
+  if id -u "$PROXY_USER" >/dev/null 2>&1; then
+    ipt -N ORCA-EGRESS-PROXY-OUT
+    ipt -A ORCA-EGRESS-PROXY-OUT -m owner ! --uid-owner "$PROXY_USER" -j RETURN
+    ipt -A ORCA-EGRESS-PROXY-OUT -m conntrack --ctstate ESTABLISHED,RELATED -j RETURN
+    ipt -A ORCA-EGRESS-PROXY-OUT -d 127.0.0.53 -p udp --dport 53 -j RETURN
+    ipt -A ORCA-EGRESS-PROXY-OUT -d 127.0.0.53 -p tcp --dport 53 -j RETURN
+    for d in $PRIVATE; do
+      ipt -A ORCA-EGRESS-PROXY-OUT -d "$d" -j REJECT
+    done
+    ipt -I OUTPUT 1 -j ORCA-EGRESS-PROXY-OUT
+  fi
 }
 case "${1:-}" in
   apply) apply ;;

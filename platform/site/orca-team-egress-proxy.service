@@ -1,0 +1,34 @@
+[Unit]
+Description=Orca Team member egress proxy (public destinations only, 172.30.250.1:3128)
+After=docker.service network-online.target orca-team-egress-firewall.service
+Wants=network-online.target
+# Without the firewall the proxy's own direct dials are not confined.
+Requires=orca-team-egress-firewall.service
+
+[Service]
+User=orca-egress-proxy
+Group=orca-egress-proxy
+StateDirectory=orca-team-egress-proxy
+StateDirectoryMode=0700
+Environment=SAFE_PATHS=/etc/mihomo
+# Docker creates the bridge address when it starts; wait for it.
+ExecStartPre=/bin/sh -c 'for i in $(seq 90); do ip -4 -o addr show dev orca-egress0 2>/dev/null | grep -q " 172.30.250.1/" && exit 0; sleep 1; done; exit 1'
+ExecStartPre=/bin/cp -f /etc/mihomo/geoip.metadb /var/lib/orca-team-egress-proxy/geoip.metadb
+ExecStart=/usr/local/bin/mihomo -d /var/lib/orca-team-egress-proxy -f /etc/orca-team-egress-proxy/config.yaml
+Restart=always
+RestartSec=3
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+RestrictNamespaces=yes
+LockPersonality=yes
+
+[Install]
+WantedBy=multi-user.target

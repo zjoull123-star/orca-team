@@ -1,0 +1,60 @@
+# Orca Team member egress proxy (mihomo), installed as
+# /etc/orca-team-egress-proxy/config.yaml. Member containers on orca-egress0
+# (172.30.250.0/24) reach it at http://172.30.250.1:3128. It forwards public
+# destinations through the host proxy's node (read from /etc/mihomo/config.yaml,
+# no credential is copied here) and refuses every host, private, LAN, tailnet,
+# link-local and multicast address. Domains are resolved before the IP rules,
+# so a name that points at a private address is refused too. Direct dials are
+# additionally confined by the ORCA-EGRESS-PROXY-OUT chain of the egress firewall.
+port: 3128
+allow-lan: true
+bind-address: 172.30.250.1
+lan-allowed-ips:
+  - 172.30.250.0/24
+mode: rule
+log-level: warning
+ipv6: false
+external-controller: ""
+geo-auto-update: false
+profile:
+  store-selected: false
+  store-fake-ip: false
+
+proxy-providers:
+  host:
+    type: file
+    path: /etc/mihomo/config.yaml
+    health-check:
+      enable: false
+
+proxy-groups:
+  - name: OUT
+    type: select
+    use:
+      - host
+
+rules:
+  # agy's background Google identity and telemetry calls carry only the
+  # placeholder token. Reaching Google, they get 401, the refresh fails and agy
+  # drops its session (the company relay on 127.0.0.1:6790 then fails too).
+  # They were unreachable before this proxy existed; keep them that way.
+  - DOMAIN,oauth2.googleapis.com,REJECT
+  - DOMAIN,www.googleapis.com,REJECT
+  - DOMAIN,play.googleapis.com,REJECT
+  - IP-CIDR,0.0.0.0/8,REJECT
+  - IP-CIDR,10.0.0.0/8,REJECT
+  - IP-CIDR,100.64.0.0/10,REJECT
+  - IP-CIDR,127.0.0.0/8,REJECT
+  - IP-CIDR,169.254.0.0/16,REJECT
+  - IP-CIDR,172.16.0.0/12,REJECT
+  - IP-CIDR,192.0.0.0/24,REJECT
+  - IP-CIDR,192.168.0.0/16,REJECT
+  - IP-CIDR,198.18.0.0/15,REJECT
+  - IP-CIDR,224.0.0.0/4,REJECT
+  - IP-CIDR,240.0.0.0/4,REJECT
+  - IP-CIDR6,::/127,REJECT
+  - IP-CIDR6,fc00::/7,REJECT
+  - IP-CIDR6,fe80::/10,REJECT
+  - IP-CIDR6,ff00::/8,REJECT
+  - GEOIP,CN,DIRECT
+  - MATCH,OUT
