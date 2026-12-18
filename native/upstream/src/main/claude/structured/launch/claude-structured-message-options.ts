@@ -1,4 +1,3 @@
-import {assertTeamClaude} from '../../../bots/team-execution'
 import { setTimeout as delay } from 'node:timers/promises'
 import type { PermissionMode } from '@anthropic-ai/claude-agent-sdk'
 import { claudeBuildPermissionMode } from '../permissions/claude-plan-approval-mode'
@@ -286,12 +285,6 @@ export async function dispatchClaudeMessage(
           ))
       input.signal?.throwIfAborted()
       await input.beforeDispatch?.()
-      const intent = session.launchIntent?.permissionMode
-      const applied = session.appliedInputOptions.get('buildPermissionMode') ?? intent
-      const reported = session.reportedOptions.reportedPermissionMode
-      const ask = intent === 'default' && applied === 'default' &&
-        (reported === undefined || reported === 'ask')
-      assertTeamClaude(input.sessionId, ask ? 'ask' : undefined)
       input.onExecutionSnapshot?.()
       ranOptions = claudeExecutionObservations(session)
       if (messageOptions?.model && ranOptions.model !== messageOptions.model) {

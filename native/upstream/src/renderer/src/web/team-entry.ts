@@ -18,7 +18,6 @@ import {
   getPreferredWebRuntimeConnection
 } from './pairing/web-runtime-environment'
 
-import { reconcile } from './team-call'
 let left = false
 window.addEventListener(
   'pagehide',
@@ -222,7 +221,6 @@ export async function connect() {
   if (!(await remote.call('status.get')).ok) throw Error()
   phase = 'VIEW'
   watchAdmission()
-  void reconcile(remote.call.bind(remote))
   return remote
 }
 

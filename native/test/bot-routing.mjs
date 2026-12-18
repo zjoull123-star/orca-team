@@ -3,18 +3,16 @@ import assert from 'node:assert/strict'
 import catalog from '../../src/bot-models.json' with {type:'json'}
 import {cliArguments,targets} from '../../src/cli.mjs'
 import {modelSelection} from '../../src/model-selection.mjs'
-import {agentFor,localModels} from '../bridge/drivers.mjs'
 import {readFileSync} from 'node:fs'
 import {publicAgyModels,createModelCatalog,agyLevel} from '../../src/agy-discovery.mjs'
 
 let count=0
 const cloud=JSON.parse(readFileSync(new URL('./cloud-models.json',import.meta.url)))
-assert.deepEqual(localModels.map(r=>r.slug),[catalog.qwen[0].id])
+assert.deepEqual(JSON.parse(readFileSync(new URL('../bridge/team-models.json',import.meta.url))).models.map(r=>r.slug),[catalog.qwen[0].id])
 for(const [engine,rows] of Object.entries(cloud)){
   assert.equal(modelSelection(engine).model,targets[engine])
   for(const listed of rows){
     const {modelId:model,efforts}=listed
-    assert.equal(agentFor(model,cloud.codex),engine==='codex'?'codex':undefined)
     for(const effort of efforts.length?efforts:[null]){
       const pick={model,effort,listed}
       assert.deepEqual(modelSelection(engine,model,effort,listed),{model,effort})
@@ -48,7 +46,6 @@ const variants=publicAgyModels(fixture)
 assert.equal(variants.length,23)
 for(const {modelId:model} of variants){
   const effort=agyLevel(model)
-  assert.equal(agentFor(model),undefined)
   const args=cliArguments('agy',{model,effort,listed:{modelId:model}})
   assert.equal(args[args.indexOf('--model')+1],model)
   assert.equal(args[args.indexOf('--settings')+1],'{"useG1Credits":false}')

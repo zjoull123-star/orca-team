@@ -50,20 +50,52 @@
 
 进入页面时读取统计，正常结果在同一账号下缓存一分钟。可点击「刷新统计」，五秒内的重复操作复用同一次结果。切换账号后旧读数作废。停用、未登录和读取失败会分别提示。订阅账号的添加、切换、重命名与停用功能保留在统计下方。
 
-## Bot 模型和思考强度
+## 工作台里的原版功能
 
-在个人工作台打开「新建 bot」，填写名称和用途，点「模型」后选「思考强度」。手机按工作台可用的智能体分组，选择模型后自动匹配智能体。电脑端在 Bot 设置的智能体菜单中选择模型，用强度滑块调整。切换智能体需要确认，原主聊天保留在历史中。
+个人工作台按上游 Orca 1.4.310 原样提供 RPC 方法，不再有团队白名单。Git 写操作、工作区和仓库管理、文件增删改与搜索、Rewind、附件、Bot 删除/头像/记忆/模板/事项、插件、技能、MCP、Webhooks、自动化和设置里的 AI Provider Accounts 都走上游代码。某项功能在服务器形态下不可用时，返回的是上游自己的提示，不是“Unavailable on this workbench”。
 
-Antigravity（agy）的模型和思考强度来自公司当前选用的订阅。手机的模型列表里带有「agy ·」前缀，电脑上先选 Antigravity。原版 Orca 会将各档型号合并为一个模型，只列出订阅真正提供的档位。调度选项没有单独的强度。通过 agy 选择 Claude 模型时仍使用 agy 的订阅和对应额度，独立的 Claude Code 入口不受影响。
+保留的团队边界只有三处：WebSocket 只接受门户签发的直连设备链接（`isDirectRuntimeLinkSocket`），中继和 Bot 共享 socket 仍被拒绝；`view` 路由仍关闭；每个成员一个容器，`/work`、`/state` 和会话、Bot 数据只在本人的卷里。因为别人连不进来，Bot 共享和访问授权的方法虽可调用，但同事无法通过门户打开别人的 Bot。
 
-更换订阅后重新打开模型选择器。同一订阅的成功结果最多缓存两分钟，失败结果最多缓存八秒。若旧设置中的模型已下架，需重新选择可用型号，服务不会改用其他模型发送。读取目录只执行 `agy models`，不发送消息。发送时仍须通过成员授权、当前订阅、型号、强度和额度检查，额外积分保持关闭。
+### 原生 CLI
 
-Claude Code 使用 `list_models` 控制请求，按解析后的实际型号去除重复别名。Codex 使用原生 app-server 的 `model/list` 分页读取，跳过隐藏型号。仅显示每个型号明确提供的思考强度。已安装的本地 Qwen4 35B 保留开关，云端订阅目录不可用时仍可选。
+Claude Code、Codex 和 agy 都用厂商原版 CLI，可用工具、读写文件、附件、技能和 TUI 终端模式。Codex 随服务器包提供（`/server/bin/codex` → `codex-native`）。Claude Code 和 agy 不随包提供：运维把原版二进制放进站点目录 `support/agent-cli/bin/`，控制器只读挂载到容器的 `/agent-cli`，并把 `/agent-cli/bin` 放在 `PATH` 最前。没有这个目录时，界面会按上游逻辑提示未安装。
 
-用途写入 Bot 的 `SOUL.md`。选择模型创建时采用按需确认，Claude 会先请求确认。创建动作本身不代发开场白，进入主聊天后由本人发送第一条消息。云端文字接口只接收主动提交的文字及已授权的同模型对话，不会自动上传用途、工作区文件或其他本地指令。
+成员在「设置 → AI Provider Accounts」用自己的账号登录。登录状态写在本人的 `/state/home`，别人看不到。公司管理后台的订阅管理保留不变，入口在工作台顶栏「管理后台」。
 
-已有 Bot 由所有者在手机主聊天的「事项 → 设置 → 智能体和模型」里修改。只改强度会保留主聊天，同一智能体内换模型也沿用主聊天。切换云端模型后只传该模型自己的上下文。若另一台设备已修改设置，刷新后再选。模板导入、外部链接和额外的工作台权限不在本次开放范围内。
+本地 Qwen4 35B 不再是 Codex 的默认模型，改成可选的 `qwen` 配置档：终端里运行 `codex --profile qwen`，或在 `~/.codex/config.toml` 写 `profile = "qwen"`。请求仍经 `/link/team-model.sock` 交给宿主机，不需要外网。
 
-动态目录复用 Orca 的 `listedModels`、`listCodexModelPages` 和 `parseAgyModelListing`。原始订阅配置留在服务器，工作台只收到型号、显示名称与档位。新增兼容型号和强度无需重新编译。`src/bot-models.json` 只保留项目文字面板的默认值和本地 Qwen。更新本地目录时，运行 `python3 -IB scripts/sync-bot-models.py` 再重建配套程序。离线核对可运行 `python3 -IB scripts/sync-bot-models.py --check`、`node native/test/bot-routing.mjs` 和 `python3 -IB native/test/agy-quota.py`。浏览器、网关、启动器和工作台适配器需一起更新或回退。
+### 按需开放外网
 
-在隔离构建副本的 `native` 目录可运行 `bash test/units`。在专用的空白构建副本中备好隔离运行所需的 PostgreSQL、Playwright、Chromium 和本地容器镜像，把构建产物 `upstream/out/web` 复制到 `lab/program/web`，创建空的 `evidence` 目录。执行 `bash test/isolated-prepare` 和 `python3 -IB test/combined.py`，再运行 `N3_SCENARIO=bot-model bash test/start`。场景使用独立 PostgreSQL、无网络的工作台容器、桌面和手机视口，以及合成订阅和文字回复。它不验证真实手机、订阅登录或模型服务。勿在已部署的目录运行这些步骤。
+容器默认 `--network=none`。开放步骤：
+
+1. 建一个专用网络并关闭容器互通：`docker network create -o com.docker.network.bridge.enable_icc=false orca-team-egress`。控制器拒绝 `host`、`bridge` 和 `none`。
+2. 在宿主机防火墙（`DOCKER-USER` 链）拒绝该网段访问宿主机和内网地址，只放行公网。否则容器能访问宿主机上监听的 PostgreSQL、门户内部端口和 Qwen 服务。这一步要 root，控制器不做。
+3. 写 `conf/egress-network`（网络名）和 `conf/egress-members.json`（允许的 actor ID 列表），重启控制器服务。
+
+之后每次唤醒或进入工作台，控制器按名单把容器接入或移出该网络，不重建容器。从名单删掉某人，下次进入时就断网。项目工作台始终不联网。浏览器、MCP、连接器、插件下载和厂商登录都需要外网。
+
+`--container-memory` 和 `--container-pids` 可放宽默认的 1g 内存和 192 个进程，浏览器类 MCP 一般需要 2g 和 512 以上。
+
+### 公司订阅凭据（可选，默认关闭）
+
+默认不向任何成员容器发公司凭据。确需让某个成员用公司订阅时，运维在 `conf/company-env/<actor>.env` 写一行或几行 `KEY=VALUE`，只接受 `CLAUDE_CODE_OAUTH_TOKEN`、`ANTHROPIC_API_KEY`、`OPENAI_API_KEY`、`CODEX_API_KEY`、`GEMINI_API_KEY`。控制器在容器启动前把它复制到该成员的 `~/.config/orca-team/company.env`（0600），启动脚本按行导出，不执行文件内容。删除源文件后，下次启动会删掉副本。
+
+风险和处理：
+
+- **成员能读到凭据。** 进程环境和这个文件对容器里的成员可见，开了外网就能带走。只给可信成员，按人发独立的凭据。
+- **不要复制宿主机账号目录。** 公司后台用的 Claude/Codex 登录带会轮换的刷新令牌，多处同时使用会互相挤掉登录。只发长期令牌（如 `claude setup-token` 生成的 `CLAUDE_CODE_OAUTH_TOKEN`）或有额度上限的 API Key。
+- **额度和审计。** 用量算在公司账号上，后台的统计分不清是谁用的。应在厂商侧给每把 Key 设上限。
+- **撤销。** 删掉 `conf/company-env/<actor>.env` 只能阻止下次启动拿到凭据；已被复制走的令牌必须在厂商侧吊销。
+
+### 上游不支持或本部署形态做不到的
+
+- **Computer Use**：需要桌面会话（X11/AT-SPI 或 macOS 辅助功能）。容器里没有显示器，上游返回“Computer use isn't available on this host”。
+- **内置浏览器面板**：依赖 Electron webview，Web 版和手机版没有。Agent 用的浏览器（agent-browser）需要 Chromium 和系统库，当前 Node bookworm 镜像不含，需另建镜像。
+- **模拟器**：需要 Android SDK 和 KVM，容器没有。
+- **更新器、CLI 自更新**：程序目录只读挂载，版本由团队发布，上游更新器无法写入。
+- **语音听写、系统通知**：依赖桌面系统 API。
+- **SSH、多机编排**：方法已开放，需外网和成员自己的密钥。连接其他 Orca 主机或中继仍被门户直连规则拒绝。
+
+### 离线检查
+
+在 `native` 目录运行 `bash test/units`：`test/member-runtime.py` 检查外网名单、凭据下发和防符号链接，`test/bot-routing.mjs` 检查项目文字面板的参数。`native/test/revision.mjs` 的 N3 场景改为检查原先被拒的方法现在由上游处理。隔离场景的运行步骤不变：备好 PostgreSQL、Playwright、Chromium 和本地容器镜像，执行 `bash test/isolated-prepare`、`python3 -IB test/combined.py` 和 `bash test/start`。勿在已部署的目录运行。

@@ -26,7 +26,6 @@ import {
 } from './web-runtime-subscription-contract'
 import { pairedRuntimeConnectionToken } from '../../../../../shared/remote-runtime/pairing/paired-runtime-connection'
 
-import {teamCall} from '../../team-call'
 export class WebRuntimeClient {
   private readonly transport: WebRuntimeConnectionTransport
   private readonly fileWatchTeardownRetries = new Map<string, Set<() => Promise<void>>>()
@@ -111,7 +110,7 @@ export class WebRuntimeClient {
   ): Promise<RuntimeRpcResponse<unknown>> {
     return method === 'status.get' && this.statusOwner
       ? this.statusOwner.refresh(options)
-      : teamCall((m,p,o)=>this.transport.call(m,p,o),method,params,options)
+      : this.transport.call(method, params, options)
   }
 
   subscribe(

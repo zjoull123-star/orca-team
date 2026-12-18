@@ -31,6 +31,9 @@ COMMIT = re.compile(r"[0-9a-f]{40}")
 LABEL = "orca-team.personal"
 APP_VERSION = "1.4.310"
 ARTIFACT_VERSION = re.compile(r"0\.1\.0\+[0-9a-f]{12}")
+# Opt-in company credentials a member's container may receive (see docs/OPERATIONS.md).
+COMPANY_ENV = {"CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "CODEX_API_KEY", "GEMINI_API_KEY"}
+COMPANY_VALUE = re.compile(r"[A-Za-z0-9._~+/=-]{1,4096}")
 
 
 def startup_event(step, **fields):
@@ -127,6 +130,8 @@ class Runtime:
             self.exchange[1] = (config.root.parents[1] / "in" / self.key, "/exchange/in", "ro")
             for module in ("exchange.mjs", "artifact-content.mjs"):
                 self.exchange.append((config.manager.parent / "team-api" / module, "/team-api/" + module, "ro"))
+        # Native agent CLIs (claude, agy, ...) installed on the host, read-only.
+        self.extra_mounts = [(config.agent_clis, "/agent-cli", "ro")] if getattr(config, "agent_clis", None) else []
         self.text_request = request.get("text")
         self.link_query = request.get("link")
         if self.link_query is not None:
@@ -206,7 +211,7 @@ class Runtime:
             "/manager": (str(self.config.manager), False),
             self.profile_mount: (str(state / "orca"), True),
         }
-        expected.update({destination: (str(source), mode == "rw") for source, destination, mode in self.exchange})
+        expected.update({destination: (str(source), mode == "rw") for source, destination, mode in self.exchange + self.extra_mounts})
         if received != expected or record["Config"]["WorkingDir"] != self.cwd or (require_running and not record["State"]["Running"]):
             raise RuntimeError("Personal container runtime configuration mismatch")
         if require_running and self.config.storage is not None:
@@ -519,8 +524,10 @@ class Runtime:
             if not stat.S_ISSOCK(info.st_mode) or info.st_uid != os.getuid():
                 raise RuntimeError("Idle bridge ownership unconfirmed")
             bridge.unlink()
+        self.sync_company_env(profile)
         self.docker("start", cid)
         self.confirm_start_storage(cid, work, profile)
+        self.apply_egress(cid)
         fresh = self.wait_until_ready(cid)
         if fresh["runtime"] == ready["runtime"]:
             raise RuntimeError("Idle wake did not get a new native runtime")
@@ -541,6 +548,68 @@ class Runtime:
             finally:
                 staged.unlink(missing_ok=True)
         return fresh
+
+    def egress_wanted(self):
+        """Docker network for this member: the operator's egress network if the
+        actor is listed in the egress policy file, otherwise no network at all.
+        Project workbenches stay offline."""
+        net = getattr(self.config, "egress_network", None)
+        policy = getattr(self.config, "egress_members", None)
+        if not net or policy is None or self.commit:
+            return "none"
+        try:
+            allowed = json.loads(policy.read_bytes())
+        except FileNotFoundError:
+            return "none"
+        if not isinstance(allowed, list) or not all(isinstance(a, str) for a in allowed):
+            raise RuntimeError("Invalid egress policy")
+        return net if self.binding.get("actor") in allowed else "none"
+
+    def apply_egress(self, cid):
+        want = self.egress_wanted()
+        record = self.inspect(cid)
+        current = set((record.get("NetworkSettings") or {}).get("Networks") or {})
+        if current == {want}:
+            return want
+        for name in sorted(current):
+            self.docker("network", "disconnect", "--force", name, cid)
+        self.docker("network", "connect", want, cid)
+        startup_event("egress-applied", network="none" if want == "none" else "egress")
+        return want
+
+    def sync_company_env(self, state):
+        """Optional company credentials for this member, written into the
+        member's own home and read by personal-start.sh at container start."""
+        target = state / "home" / ".config" / "orca-team" / "company.env"
+        # The member owns this tree, so never follow a link they planted here:
+        # this code runs on the host.
+        for parent in (state / "home", state / "home" / ".config", target.parent):
+            try:
+                info = parent.lstat()
+            except FileNotFoundError:
+                continue
+            if not stat.S_ISDIR(info.st_mode):
+                raise RuntimeError("Member home path is not a plain directory")
+        source_dir = getattr(self.config, "company_env", None)
+        source = None if source_dir is None or self.commit else source_dir / (self.binding["actor"] + ".env")
+        if source is None or not source.is_file():
+            target.unlink(missing_ok=True)
+            return False
+        lines = []
+        for raw in source.read_text().splitlines():
+            if not raw.strip() or raw.lstrip().startswith("#"):
+                continue
+            key, sep, value = raw.partition("=")
+            if not sep or key not in COMPANY_ENV or not COMPANY_VALUE.fullmatch(value):
+                raise RuntimeError("Invalid company credential entry")
+            lines.append(key + "=" + value)
+        for parent in (state / "home", state / "home" / ".config", target.parent):
+            parent.mkdir(mode=0o700, exist_ok=True)
+        with tempfile.NamedTemporaryFile("w", dir=target.parent, prefix=".company-", delete=False) as staging:
+            os.chmod(staging.name, 0o600)
+            staging.write("\n".join(lines) + "\n")
+        os.replace(staging.name, target)
+        return True
 
     def ensure(self):
         self.require_no_storage_hold()
@@ -580,7 +649,7 @@ class Runtime:
             for source, dest, mode in [(work, "/work", "rw"), (state, "/state", "rw"), (self.link, "/link", "rw"),
                                        (self.config.tools, "/tools", "ro"), (self.config.server, "/server", "ro"),
                                        (self.config.manager, "/manager", "ro"),
-                                       (profile, self.profile_mount, "rw"), *self.exchange]:
+                                       (profile, self.profile_mount, "rw"), *self.exchange, *self.extra_mounts]:
                 mounts.extend(["-v", f"{source}:{dest}:{mode}"])
             idle_ms = self.idle_timeout()
             idle = ["-e",f"ORCA_TEAM_IDLE_TIMEOUT_MS={idle_ms}"] if idle_ms else []
@@ -592,9 +661,11 @@ class Runtime:
                     "--restart=on-failure:3", "--name", self.name, "--label", f"{LABEL}={self.generation}",
                     "--label", f"{LABEL}.owner={self.key}", "--label", f"{LABEL}.scope={self.scope}",
                     "--cap-drop=ALL", "--security-opt=no-new-privileges",
-                    "--memory=1g", "--cpus=1", "--pids-limit=192", "--tmpfs", "/tmp:rw,exec,nosuid,nodev,size=192m,mode=1777",
+                    f"--memory={getattr(self.config, 'container_memory', None) or '1g'}", "--cpus=1",
+                    f"--pids-limit={getattr(self.config, 'container_pids', None) or 192}", "--tmpfs", "/tmp:rw,exec,nosuid,nodev,size=192m,mode=1777",
                     "--user", f"{uid}:{os.getgid()}", "-w", self.cwd,
-                    "-e", "PATH=/server/bin:/tools/bin:/usr/bin:/bin", "-e", "HOME=/state/home",
+                    "-e", ("PATH=/agent-cli/bin:" if self.extra_mounts else "PATH=") + "/server/bin:/tools/bin:/usr/bin:/bin",
+                    "-e", "HOME=/state/home",
                     "-e", "XDG_CONFIG_HOME=/state/home/.config", "-e", "XDG_DATA_HOME=/state/home/.local/share",
                     "-e", "XDG_CACHE_HOME=/state/home/.cache", "-e", "SHELL=/bin/bash",
                     "-e", f"ORCA_USER_DATA_PATH={self.profile_mount}", "-e", f"ORCA_INSTANCE_ID={self.generation}",
@@ -617,6 +688,8 @@ class Runtime:
                 if not stat.S_ISSOCK(stale_socket.lstat().st_mode):
                     raise RuntimeError("Personal bridge path is occupied")
                 stale_socket.unlink()
+        if needs_start:
+            self.sync_company_env(state)
         # Keep an on-disk hold until publication or exact containment succeeds.
         # A crash or failed diagnostic receipt must not leave a retryable start.
         install_once(self.record/"storage-start-in-progress",cid)
@@ -629,6 +702,7 @@ class Runtime:
                     raise
                 raise StorageError("storage-start-unconfirmed") from error
         self.confirm_start_storage(cid, work, state)
+        self.apply_egress(cid)
         startup_event("container-running",mountsMatched=True,elapsedMs=int((time.monotonic()-self.started)*1000))
         try:
             ready = self.wait_until_ready(cid)
@@ -870,13 +944,19 @@ def main():
     parser.add_argument("--repositories", type=Path)
     parser.add_argument("--storage-config", type=Path)
     parser.add_argument("--idle-config", type=Path)
+    parser.add_argument("--agent-clis", type=Path, help="Host directory with native agent CLIs in bin/, mounted read-only")
+    parser.add_argument("--egress-network", help="Docker network for members listed in --egress-members")
+    parser.add_argument("--egress-members", type=Path, help="JSON list of actor IDs allowed outbound network")
+    parser.add_argument("--company-env", type=Path, help="Directory of opt-in <actor>.env company credentials")
+    parser.add_argument("--container-memory")
+    parser.add_argument("--container-pids", type=int)
     parser.add_argument("--artifact-version", required=True)
     parser.add_argument("--image", required=True)
     config = parser.parse_args()
     config.manager = Path(__file__).resolve().parent
     if os.getuid() == 0 or not IMAGE.fullmatch(config.image):
         parser.error("An unprivileged owning UID and an immutable local image ID are required")
-    for key in ("root", "tools", "server", "manager", "repositories"):
+    for key in ("root", "tools", "server", "manager", "repositories", "agent_clis"):
         value = getattr(config, key)
         if value is None:
             continue
@@ -884,6 +964,14 @@ def main():
         if path.resolve() != path or re.search(r"[:,\r\n]", str(path)):
             parser.error("Controller paths must be canonical bind paths")
         setattr(config, key, path)
+    if config.egress_network is not None and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,62}", config.egress_network):
+        parser.error("Invalid egress network name")
+    if config.egress_network in ("host", "none", "bridge"):
+        parser.error("Use a dedicated egress network with inter-container traffic disabled")
+    if config.container_memory is not None and not re.fullmatch(r"[1-9][0-9]{0,5}[mg]", config.container_memory):
+        parser.error("Invalid container memory limit")
+    if config.container_pids is not None and not 64 <= config.container_pids <= 4096:
+        parser.error("Invalid container PID limit")
     if not ARTIFACT_VERSION.fullmatch(config.artifact_version):
         parser.error("Expected the verified packaged Orcad artifact version")
     directory(config.root)

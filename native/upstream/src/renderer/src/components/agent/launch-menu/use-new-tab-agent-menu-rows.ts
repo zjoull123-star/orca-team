@@ -207,7 +207,6 @@ export function useAgentMenuObservation(
     ? undefined
     : ExecutionHost.parseExecutionHostId(facts.executionHostId)?.id
   const { detectedIds } = detection
-  const teamPool = typeof document !== 'undefined' && document.querySelector('meta[name="team-release"]')
   const rows = buildNewTabAgentMenuRows({
     settings,
     detectedOnHost: detectedIds,
@@ -217,13 +216,7 @@ export function useAgentMenuObservation(
     hostChatAnswer: answerFor,
     offerAgentSetup: options?.offerAgentSetup,
     hostPlatform: facts.hostPlatform
-  }).map((row) => {
-    // The paired host installs protocol transports, not interactive CLI shells.
-    if (teamPool && row.kind === 'cli' && row.chat &&
-        ['claude', 'codex', 'antigravity'].includes(row.agent))
-      return { kind: 'chat' as const, agent: row.agent, executionHostId }
-    return { ...row, executionHostId }
-  })
+  }).map((row) => ({ ...row, executionHostId }))
   const { acquisitionKey, contextKey } = agentMenuContextKeys(workspace, launchCwd, facts)
   const model: NewTabAgentMenuModel = loading
     ? {

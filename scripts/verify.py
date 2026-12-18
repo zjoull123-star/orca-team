@@ -15,8 +15,8 @@ ROOT = Path(__file__).resolve().parents[1]
 UPSTREAM = "native/upstream/"
 MANDATORY = (
     "README.md", "native/upstream/LICENSE", "native/upstream/pnpm-lock.yaml",
-    "native/upstream/mobile/pnpm-lock.yaml", "native/upstream/src/main/runtime/rpc/server/team-admission.ts",
-    "native/source/native24/adapter.ts", "native/accounts/service.ts", "native/bridge/drivers.mjs",
+    "native/upstream/mobile/pnpm-lock.yaml", "native/upstream/src/main/runtime/rpc/server/pairing/verified-device-link.ts",
+    "native/source/native24/adapter.ts", "native/accounts/service.ts", "native/bridge/native.mjs",
     "team/program/services/team-api/postgres/collaboration.sql",
     "team/program/services/access-gateway/portal.mjs", "team/program/package-lock.json",
     "team/guest/wb-maint2/storage.py", "team/release/team-release", "platform/project/access.mjs",

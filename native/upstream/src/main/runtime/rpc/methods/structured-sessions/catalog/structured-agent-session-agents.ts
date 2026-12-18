@@ -42,8 +42,7 @@ export const STRUCTURED_AGENT_SESSION_AGENTS_METHODS = [
             // Orca lists the servers of an agent with no `/mcp` of its own.
             mcpServers: true
           },
-          ...(process.env.ORCA_TEAM_WORKDIR !== '/work' && definition.managedRuntime?.()
-            ? { managedRuntime: true as const } : {})
+          ...(definition.managedRuntime?.() ? { managedRuntime: true as const } : {})
         }))
       }
     }

@@ -1,4 +1,3 @@
-import { teamListing } from '../../../server/team-admission'
 import {
   AGENT_SESSION_COHERENT_MODEL_CATALOG_CAPABILITY,
   AGENT_SESSION_MODEL_CATALOG_PROGRESS_CAPABILITY
@@ -214,11 +213,7 @@ export const STRUCTURED_AGENT_SESSION_OPTIONS_READ_METHODS = [
             : await catalog.read(request)
         return follows ? { ...result, listingInProgress: true } : result
       }
-      const listing: AgentSessionModelCatalogResult =
-        process.env.ORCA_TEAM_WORKDIR === '/work' && ['codex','claude','antigravity'].includes(params.agent)
-          ? { origin: 'probe', models: (await teamListing(params.agent)).models,
-              listingNamesConfiguredModel: true, fetchedAt: Date.now() }
-          : await read()
+      const listing = await read()
       const own = record?.provider === params.agent ? record : null
       // Preserve a reopened chat's own model even if unlisted; new-chat reads instead seed the next picker.
       return !coherent &&

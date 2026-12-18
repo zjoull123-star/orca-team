@@ -6,9 +6,6 @@ import { MessageBox } from '../components/composer-input/MessageBox'
 import { TextField } from '../components/composer-input/TextField'
 import { ListGroup, ListRow } from '../components/list/ListGroup'
 import { SheetHeader } from '../components/nav-bar/SheetHeader'
-import { ActionSheetModal } from '../components/sheets/ActionSheetModal'
-import { MobileAgentIcon } from '../components/icons/MobileAgentIcon'
-import { teamBotModelName, teamEffort, teamEffortLabel, teamLaunch } from '../../../src/shared/team-models'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { triggerError, triggerSuccess } from '../platform/haptics/haptics'
 import { SettingsNote, SettingsSection } from '../settings/settings-screen-frame'
@@ -98,8 +95,6 @@ function NewBotForm(props: NewBotSheetProps) {
   const [computerId, setComputerId] = useState(props.computerId)
   // The owner's own pick; until then the seed's agent (`keptAgent`).
   const [picked, setPicked] = useState<BotAgent | undefined>()
-  const [pickedModel, setPickedModel] = useState<string>()
-  const [pickedEffort, setPickedEffort] = useState<string>()
   const [avatar, setAvatar] = useState(() =>
     seed?.proposal.mascot && isBotMascotId(seed.proposal.mascot)
       ? mascotAvatar(seed.proposal.mascot)
@@ -113,10 +108,9 @@ function NewBotForm(props: NewBotSheetProps) {
   const [proposal, setProposal] = useState<{ value: BotProposal; origin: string } | null>(
     seed ? { value: seed.proposal, origin: seed.origin } : null
   )
-  type Picker = 'template' | 'computer' | 'agent' | 'model' | 'effort'
-  const [picking, setPicking] = useState<Picker | null>(null)
+  const [picking, setPicking] = useState<'template' | 'computer' | 'agent' | null>(null)
   // While the computer makes the bot the form stays as it is, as the desktop dialog does.
-  const pick = (next: Picker) => {
+  const pick = (next: 'template' | 'computer' | 'agent') => {
     if (!creating) {
       setPicking(next)
     }
@@ -141,10 +135,6 @@ function NewBotForm(props: NewBotSheetProps) {
   // kept; until it answers, the kept one shows.
   const kept = keptAgent(picked, seed, answer)
   const agent = kept ?? answer?.defaultAgent ?? choices?.[0] ?? 'claude'
-  const models = !seed && !proposal && !importing && !receiving ? answer?.teamModels : undefined
-  const selected = models?.find((m) => m.agent === agent && m.id === pickedModel) ??
-    models?.find((m) => m.agent === agent)
-  const level = selected ? teamEffort(selected, undefined, pickedEffort) : undefined
   const otherAccount = useOtherOrcaAccount(
     computer?.hostId.startsWith('runtime:') ? client : null,
     computer ? props.pairedClientFor(computer.id) : null
@@ -155,7 +145,7 @@ function NewBotForm(props: NewBotSheetProps) {
   const template = botTemplate(proposal?.value.templateId)
   // Until the computer says which agents it has, or when it has none, it makes no bot, as the desktop's New bot.
   const agentsReady = client !== null && choices !== null && choices.length > 0
-  const ready = trimmed.length > 0 && agentsReady && (!models || !!selected)
+  const ready = trimmed.length > 0 && agentsReady
 
   // An import names its bot on its own page.
   const create = async (imported?: { name: string; importFrom: BotImportFrom }) => {
@@ -184,7 +174,6 @@ function NewBotForm(props: NewBotSheetProps) {
                       ...(seed?.fromOffer ? { fromOffer: seed.fromOffer } : {})
                     })
                   : { name: trimmed, agent }),
-                ...(selected ? { launch: teamLaunch(selected, level) } : {}),
                 avatar,
                 ...(seed?.takingOver ? { takingOver: true as const } : {})
               }
@@ -236,25 +225,7 @@ function NewBotForm(props: NewBotSheetProps) {
       agent={choices?.length === 0 ? null : agent}
       loading={client !== null && choices === null}
       onPick={() => pick('agent')}
-    />,
-    ...(selected ? [
-      <ListRow
-        key="model"
-        title={t('bots.settings.model', 'Model')}
-        value={teamBotModelName(selected.id, models)}
-        picker
-        onPress={() => pick('model')}
-      />
-    ] : []),
-    ...(selected && level ? [
-      <ListRow
-        key="effort"
-        title="思考强度"
-        value={teamEffortLabel(selected, level)}
-        picker
-        onPress={() => pick('effort')}
-      />
-    ] : [])
+    />
   ]
   const note = newBotComputerNote(t, {
     host: computer?.label ?? '',
@@ -290,11 +261,7 @@ function NewBotForm(props: NewBotSheetProps) {
         visible={props.visible && picking === 'computer'}
         computers={props.computers}
         chosen={computerId}
-        onPick={(id) => {
-          setPickedModel(undefined)
-          setPickedEffort(undefined)
-          setComputerId(id)
-        }}
+        onPick={setComputerId}
         onClose={() => setPicking(null)}
       />
       <NewBotAgentSheet
@@ -302,50 +269,9 @@ function NewBotForm(props: NewBotSheetProps) {
         hostLabel={computer?.label ?? ''}
         agents={choices?.length ? choices : [agent]}
         chosen={agent}
-        onPick={(next) => {
-          if (next !== agent) {
-            setPickedModel(undefined)
-            setPickedEffort(undefined)
-          }
-          setPicked(next)
-        }}
+        onPick={setPicked}
         onClose={() => setPicking(null)}
       />
-      {models && (
-        <ActionSheetModal
-          visible={props.visible && picking === 'model'}
-          title={t('bots.settings.model', 'Model')}
-          onClose={() => setPicking(null)}
-          actions={[...models].sort((a, b) =>
-            Number(b.agent === agent) - Number(a.agent === agent)
-          ).map((model) => ({
-            id: model.id,
-            group: model.engine,
-            label: model.label,
-            renderIcon: () => <MobileAgentIcon agentId={model.agent} size={16} />,
-            checked: model.id === selected?.id,
-            onPress: () => {
-              if (model.engine !== selected?.engine || !model.efforts.includes(pickedEffort ?? ''))
-                setPickedEffort(undefined)
-              setPicked(model.agent)
-              setPickedModel(model.id)
-            }
-          }))}
-        />
-      )}
-      {selected && level && (
-        <ActionSheetModal
-          visible={props.visible && picking === 'effort'}
-          title="思考强度"
-          onClose={() => setPicking(null)}
-          actions={selected.efforts.map((value) => ({
-            id: value,
-            label: teamEffortLabel(selected, value),
-            checked: level === value,
-            onPress: () => setPickedEffort(value)
-          }))}
-        />
-      )}
       <MobileBotImportSheet
         // A folder or pick from one computer never goes to another.
         key={computerId ?? ''}

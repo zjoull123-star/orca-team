@@ -54,22 +54,13 @@ export const BOT_CREATE_METHOD = defineMethod({
     } else if (fromTemplate) {
       bot = await createBotFromTemplate(botShareCreateDeps(runtime), { ...params, fromTemplate })
     } else {
-      // An explicit Team model must not inherit the upstream full-access
-      // default. Claude still requires affirmative consent at admission.
-      bot = await runtime.bots.create(
-        process.env.ORCA_TEAM_WORKDIR === '/work' && params.launch?.model
-          ? { ...params, permissionMode: 'ask' }
-          : params
-      )
+      bot = await runtime.bots.create(params)
     }
     if (bot.projectId) {
       runtime.notifyMcpServersChanged?.()
     }
     // Made in Hand to bot: its first turn is the hand-over, once the workspace is under its home.
-    // Team only authorizes cloud text from a user's composer. For an explicit
-    // model, let chat.open create the native Home. Do not send an unapproved
-    // synthetic greeting that would leave a failed first turn on that Home.
-    if (takingOver || (process.env.ORCA_TEAM_WORKDIR === '/work' && params.launch?.model)) {
+    if (takingOver) {
       return { bot }
     }
     // The bot speaks first: its first-run rules turn this into a greeting. Made for workspaces, it then

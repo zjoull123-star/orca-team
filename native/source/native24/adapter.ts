@@ -1,8 +1,8 @@
 
 import {createMobileStructuredAgentSession} from "mobile-src/session/native-chat/agent-session/mobile-structured-agent-session-launch"
 import {mountDesk} from "./desk";
-import {place,blank} from "./places";
-import { allowed, watch } from "./transport";
+import {blank} from "./places";
+import { watch } from "./transport";
 
 import { previewReply, previewStream } from "./preview-data";
 import { createBridgeHost } from "mobile-src/mobile-web-shell/host-bridge/bridge-host";
@@ -112,15 +112,6 @@ async function start() {
       // Refuse before dispatch so mobile can use its own worktree.create fallback.
       if(!retired && state==="connected" && method==="agent.launchReplay" && params?.target?.kind==="create-worktree")
         return {ok:false,id:crypto.randomUUID(),error:{code:"agent_launch_replay_unsupported",message:"Use worktree.create"}};
-      let catalog
-      if (!retired && state==='connected' && remote &&
-          (method==='agentSession.setOption'||method==='agentSession.setTargetSelection')) {
-        const result=await remote.call('bots.agentChoices',{})
-        if (result.ok && Array.isArray(result.result?.teamCatalog)) catalog=result.result.teamCatalog
-      }
-      // Only a policy refusal before dispatch permits the stock ID fallback.
-      if(!retired && state==='connected' && !allowed(method,params,catalog))
-        return {ok:false,id:crypto.randomUUID(),error:{code:'forbidden',message:'Unavailable on this workbench'}}
       if (
         retired ||
         state !== "connected" ||
@@ -133,23 +124,14 @@ async function start() {
           error: { code: "unsupported", message: "Unavailable" },
         };
 
-      // Only a structured launch in the current paired runtime. Never fall through to a shell.
-      if (!demo && method==="agent.launchReplay") {
-        const {nativeChatDefault,...args}=params
-        params={...args,surface:"chat"}
-      }
       if (demo && method === "agent.launchReplay")
         return {
           ok: false,
           id: crypto.randomUUID(),
           error: { code: "agent_launch_replay_unsupported", message: "Use structured chat" },
         };
-      if (remote && method==="worktree.create") {
-        const agent=params?.startupAgent;
-        if(agent && (params.createdWithAgent!==agent || !["codex","claude","antigravity"].includes(agent) ||
-          Object.keys(params).some(k=>!["repo","name","displayName","displayNameKind","nameWasGenerated","comment","clientMutationId","clientMutationReplayOnly","createdWithAgent","startupAgent","approvedSetupHash","setupDecision"].includes(k)) ||
-          ![undefined,"inherit","skip"].includes(params.setupDecision)))
-          return {ok:false,id:crypto.randomUUID(),error:{code:"unsupported",message:"暂不支持此启动选项，请先创建空白工作区。"}};
+      if (remote && method==="worktree.create" && params?.startupAgent) {
+        const agent=params.startupAgent;
         const active=()=>!retired && state==="connected";
         const result = await blank(remote,agent?{...params,startupAgent:undefined,createdWithAgent:undefined}:params,active);
         const worktree=result.ok && result.result?.worktree?.id;
@@ -164,11 +146,6 @@ async function start() {
         }
         if (retired || state !== "connected") throw Error("Workspace closed");
         return result;
-      }
-      if (remote && ["repo.add","repo.create","repo.defaultCreateParent","files.browseServerDir"].includes(method)) {
-        const reply = await place(remote,method,params,()=>!retired && state==="connected");
-        if (retired || state !== "connected") throw Error("Workspace closed");
-        return reply;
       }
       if (demo) return previewReply(method, params);
       const response = await remote!.call(method, params, opts);
