@@ -20,7 +20,7 @@ MANDATORY = (
     "team/program/services/team-api/postgres/collaboration.sql",
     "team/program/services/access-gateway/portal.mjs", "team/program/package-lock.json",
     "team/guest/wb-maint2/storage.py", "team/release/team-release", "platform/project/access.mjs",
-    "src/account-directory.mjs", "src/gbos.mjs", "src/accounts-ui.mjs", "ops/switch",
+    "src/account-directory.mjs", "src/gbos.mjs", "src/provider-proxy.mjs", "native/bridge/provider.mjs", "src/accounts-ui.mjs", "ops/switch",
     "build/upstream.json", "build/inputs.lock.json", "scripts/rebuild.py", "scripts/compile",
 )
 DENY = {"node_modules", ".git", ".ssh", ".gnupg", ".aws", ".secrets", "__pycache__", ".lab",

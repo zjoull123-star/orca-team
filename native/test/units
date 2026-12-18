@@ -2,3 +2,4 @@ set -eu
 # Offline unit checks (run from native/).
 python3 -IB test/member-runtime.py
 node test/bot-routing.mjs
+node --test ../lab/provider-proxy.test.mjs

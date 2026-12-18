@@ -1,10 +1,9 @@
 """Single-user test deployment. Never runs on the existing VM or touches its registry.
 Optional, operator-owned inputs (absent means unchanged behaviour: no network,
-no native agent CLI mount, no company credentials):
+no native agent CLI mount):
   support/agent-cli/bin/    native claude, agy, ... mounted read-only at /agent-cli
   conf/egress-network       name of a dedicated Docker network (ICC disabled)
   conf/egress-members.json  JSON list of actor IDs that may use it
-  conf/company-env/<actor>.env  opt-in company credentials (see docs/OPERATIONS.md)
 """
 import importlib.util as util, subprocess as sp, os, stat, uuid, socketserver, threading, time, sys, json, hashlib, logging
 from pathlib import Path
@@ -120,5 +119,4 @@ if __name__=='__main__':
     if (base/'support/agent-cli/bin').is_dir():sys.argv+=['--agent-clis',str(base/'support/agent-cli')]
     if (base/'conf/egress-network').is_file():
         sys.argv+=['--egress-network',(base/'conf/egress-network').read_text().strip(),'--egress-members',str(base/'conf/egress-members.json')]
-    if (base/'conf/company-env').is_dir():sys.argv+=['--company-env',str(base/'conf/company-env')]
     m.main()

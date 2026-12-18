@@ -1,7 +1,11 @@
-// Native Codex CLI. Sign-in, models, tools, files and network are upstream
-// Codex's own. Team adds only an opt-in `qwen` profile for the host's local
-// Qwen model: `codex --profile qwen`, or `profile = "qwen"` in config.toml.
-// The proxy forwards that profile's requests to /link/team-model.sock.
+// Native Codex CLI. Models, tools and files are upstream Codex's own. Team adds
+// two providers in front of the user's own config:
+//  - `company` (default): the company's ChatGPT account selected in the admin
+//    console, through the loopback relay to the host (personal-start.sh). The
+//    host adds the credential; here the key is a placeholder.
+//  - `qwen` profile: the host's local Qwen model, `codex --profile qwen` or
+//    `profile = "qwen"` in config.toml, forwarded to /link/team-model.sock.
+// Arguments the user passes later (e.g. -c model_provider=openai) still win.
 import http from 'node:http'
 import net from 'node:net'
 import {spawn} from 'node:child_process'
@@ -33,8 +37,13 @@ server.listen(0,'127.0.0.1',()=>{
   'model_providers.team.wire_api="responses"','model_providers.team.requires_openai_auth=false',
   'model_providers.team.supports_websockets=false',
   'profiles.qwen.model_provider="team"','profiles.qwen.model='+JSON.stringify(qwen[0]),
-  'profiles.qwen.model_catalog_json='+JSON.stringify(catalog)]
- const child=spawn(fileURLToPath(new URL('codex-native',import.meta.url)),[...cfg.flatMap(x=>['-c',x]),...process.argv.slice(2)],{stdio:'inherit'})
+  'profiles.qwen.model_catalog_json='+JSON.stringify(catalog),
+  'model_provider="company"','model_providers.company.name="OpenAI"',
+  'model_providers.company.base_url="http://127.0.0.1:'+(process.env.ORCA_PROVIDER_PORT||6790)+'/openai"',
+  'model_providers.company.wire_api="responses"','model_providers.company.env_key="ORCA_COMPANY_TOKEN"',
+  'model_providers.company.supports_websockets=false']
+ const child=spawn(fileURLToPath(new URL('codex-native',import.meta.url)),[...cfg.flatMap(x=>['-c',x]),...process.argv.slice(2)],
+  {stdio:'inherit',env:{...process.env,ORCA_COMPANY_TOKEN:'orca-company-placeholder'}})
  for(const s of ['SIGTERM','SIGINT','SIGHUP'])process.on(s,()=>child.kill(s))
  child.on('exit',code=>process.exit(code??1))
 })

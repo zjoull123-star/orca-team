@@ -31,9 +31,6 @@ COMMIT = re.compile(r"[0-9a-f]{40}")
 LABEL = "orca-team.personal"
 APP_VERSION = "1.4.310"
 ARTIFACT_VERSION = re.compile(r"0\.1\.0\+[0-9a-f]{12}")
-# Opt-in company credentials a member's container may receive (see docs/OPERATIONS.md).
-COMPANY_ENV = {"CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "CODEX_API_KEY", "GEMINI_API_KEY"}
-COMPANY_VALUE = re.compile(r"[A-Za-z0-9._~+/=-]{1,4096}")
 
 
 def startup_event(step, **fields):
@@ -524,7 +521,6 @@ class Runtime:
             if not stat.S_ISSOCK(info.st_mode) or info.st_uid != os.getuid():
                 raise RuntimeError("Idle bridge ownership unconfirmed")
             bridge.unlink()
-        self.sync_company_env(profile)
         self.docker("start", cid)
         self.confirm_start_storage(cid, work, profile)
         self.apply_egress(cid)
@@ -576,40 +572,6 @@ class Runtime:
         self.docker("network", "connect", want, cid)
         startup_event("egress-applied", network="none" if want == "none" else "egress")
         return want
-
-    def sync_company_env(self, state):
-        """Optional company credentials for this member, written into the
-        member's own home and read by personal-start.sh at container start."""
-        target = state / "home" / ".config" / "orca-team" / "company.env"
-        # The member owns this tree, so never follow a link they planted here:
-        # this code runs on the host.
-        for parent in (state / "home", state / "home" / ".config", target.parent):
-            try:
-                info = parent.lstat()
-            except FileNotFoundError:
-                continue
-            if not stat.S_ISDIR(info.st_mode):
-                raise RuntimeError("Member home path is not a plain directory")
-        source_dir = getattr(self.config, "company_env", None)
-        source = None if source_dir is None or self.commit else source_dir / (self.binding["actor"] + ".env")
-        if source is None or not source.is_file():
-            target.unlink(missing_ok=True)
-            return False
-        lines = []
-        for raw in source.read_text().splitlines():
-            if not raw.strip() or raw.lstrip().startswith("#"):
-                continue
-            key, sep, value = raw.partition("=")
-            if not sep or key not in COMPANY_ENV or not COMPANY_VALUE.fullmatch(value):
-                raise RuntimeError("Invalid company credential entry")
-            lines.append(key + "=" + value)
-        for parent in (state / "home", state / "home" / ".config", target.parent):
-            parent.mkdir(mode=0o700, exist_ok=True)
-        with tempfile.NamedTemporaryFile("w", dir=target.parent, prefix=".company-", delete=False) as staging:
-            os.chmod(staging.name, 0o600)
-            staging.write("\n".join(lines) + "\n")
-        os.replace(staging.name, target)
-        return True
 
     def ensure(self):
         self.require_no_storage_hold()
@@ -688,8 +650,6 @@ class Runtime:
                 if not stat.S_ISSOCK(stale_socket.lstat().st_mode):
                     raise RuntimeError("Personal bridge path is occupied")
                 stale_socket.unlink()
-        if needs_start:
-            self.sync_company_env(state)
         # Keep an on-disk hold until publication or exact containment succeeds.
         # A crash or failed diagnostic receipt must not leave a retryable start.
         install_once(self.record/"storage-start-in-progress",cid)
@@ -947,7 +907,6 @@ def main():
     parser.add_argument("--agent-clis", type=Path, help="Host directory with native agent CLIs in bin/, mounted read-only")
     parser.add_argument("--egress-network", help="Docker network for members listed in --egress-members")
     parser.add_argument("--egress-members", type=Path, help="JSON list of actor IDs allowed outbound network")
-    parser.add_argument("--company-env", type=Path, help="Directory of opt-in <actor>.env company credentials")
     parser.add_argument("--container-memory")
     parser.add_argument("--container-pids", type=int)
     parser.add_argument("--artifact-version", required=True)

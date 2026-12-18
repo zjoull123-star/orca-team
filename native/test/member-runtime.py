@@ -1,4 +1,4 @@
-"""Offline: per-member egress, opt-in company credentials, native CLI mount. No Docker."""
+"""Offline: per-member egress and native CLI mount. No Docker."""
 import importlib.util, json, os, stat, sys, tempfile
 from pathlib import Path
 from types import SimpleNamespace
@@ -39,25 +39,3 @@ with tempfile.TemporaryDirectory() as t:
     except RuntimeError: pass
     print("PASS egress: default offline, listed actor only, projects offline, reversible")
 
-    creds, state = t / "company", t / "state"
-    creds.mkdir(); state.mkdir()
-    target = state / "home/.config/orca-team/company.env"
-    r = runtime(t, company_env=creds)
-    assert r.sync_company_env(state) is False and not target.exists()
-    (creds / (A + ".env")).write_text("# seat for one member\nCLAUDE_CODE_OAUTH_TOKEN=fixture.token_A-1\n")
-    assert r.sync_company_env(state) is True
-    assert target.read_text() == "CLAUDE_CODE_OAUTH_TOKEN=fixture.token_A-1\n"
-    assert stat.S_IMODE(target.stat().st_mode) == 0o600
-    assert runtime(t, actor=B, company_env=creds).sync_company_env(state) is False and not target.exists()
-    for bad in ["PATH=/tmp\n", "OPENAI_API_KEY=$(id)\n", "LD_PRELOAD=x\n"]:
-        (creds / (A + ".env")).write_text(bad)
-        try: r.sync_company_env(state); raise AssertionError(bad)
-        except RuntimeError: pass
-    (creds / (A + ".env")).write_text("OPENAI_API_KEY=fixture\n")
-    outside = t / "outside"; outside.mkdir()
-    target.unlink(missing_ok=True); target.parent.rmdir()
-    (state / "home/.config/orca-team").symlink_to(outside)
-    try: r.sync_company_env(state); raise AssertionError("followed a member link")
-    except RuntimeError: pass
-    assert not any(outside.iterdir())
-    print("PASS company env: opt-in per actor, allow-listed keys, 0600, removed on opt-out, no link following")

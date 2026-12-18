@@ -776,6 +776,28 @@ index 0000000..cfb260b
 +++ b/b/src/renderer/src/archive-utilities.html
 @@ -0,0 +1 @@
 +<span class="tab-0 tab-2"></span>
+diff --git a/a/src/renderer/src/components/settings/page/settings-capability-section-renderers.tsx b/b/src/renderer/src/components/settings/page/settings-capability-section-renderers.tsx
+index 77e98b6..4d34e9e 100644
+--- a/a/src/renderer/src/components/settings/page/settings-capability-section-renderers.tsx
++++ b/b/src/renderer/src/components/settings/page/settings-capability-section-renderers.tsx
+@@ -1,5 +1,6 @@
+ import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
+ import { AccountsPane } from '../accounts/AccountsPane'
++import { TeamCompanyAccounts, teamPortal } from '@/web/team-company-accounts'
+ import { getProviderAccountsOwnerKey } from '@/runtime/provider-accounts/observations/runtime-provider-accounts-client'
+ import { AgentsPane } from '../agents/AgentsPane'
+ import { AgentDefaultSurfaceSection } from '../agents/surfaces/AgentDefaultSurfaceSection'
+@@ -117,7 +118,9 @@ export function renderAccountsSettingsSection(
+       )}
+       searchEntries={navigation.getSectionSearchEntries('accounts')}
+     >
+-      {!view.isSectionMounted('accounts') ? null : !model.settingsHostScope.available ? (
++      {!view.isSectionMounted('accounts') ? null : teamPortal() ? (
++        <TeamCompanyAccounts portal={teamPortal()!} />
++      ) : !model.settingsHostScope.available ? (
+         <SettingsHostScopeUnavailableNotice />
+       ) : wslHostDistro ? (
+         // A WSL host's orcad has no account services; this desktop owns its distro's accounts.
 diff --git a/a/src/renderer/src/web/main.tsx b/b/src/renderer/src/web/main.tsx
 index 6e8b096..a64d7e9 100644
 --- a/a/src/renderer/src/web/main.tsx
@@ -887,6 +909,38 @@ index 75573d4..f578d07 100644
      } catch (error) {
        this.requestRegistry.rejectAll(error instanceof Error ? error.message : String(error))
        this.scheduleReconnect()
+diff --git a/b/src/renderer/src/web/team-company-accounts.tsx b/b/src/renderer/src/web/team-company-accounts.tsx
+new file mode 100644
+index 0000000..0feb676
+--- /dev/null
++++ b/b/src/renderer/src/web/team-company-accounts.tsx
+@@ -0,0 +1,26 @@
++// GBOS team workbench: Claude, Codex and Antigravity run on the company accounts
++// selected in the company admin console. Members do not keep personal provider
++// accounts here, so the upstream account manager is replaced by a pointer.
++import React from 'react'
++
++export function teamPortal(): string | null {
++  if (typeof document === 'undefined') return null
++  return document.querySelector<HTMLMetaElement>('meta[name=team-portal]')?.content || null
++}
++
++export function TeamCompanyAccounts({ portal }: { portal: string }): React.JSX.Element {
++  const admin = new URL('/admin/subscriptions', portal).href
++  return (
++    <div className="space-y-3 rounded-md border border-border p-4 text-sm">
++      <p>
++        本工作台里的 Claude Code、Codex 和 Antigravity 默认使用公司管理后台为每家服务选定的公司账号，无需个人登录。凭据只保存在服务器上，不会进入工作台。
++      </p>
++      <p className="text-muted-foreground">
++        管理员在后台切换账号后，从下一次请求起生效；用量计入后台的订阅统计。
++      </p>
++      <a className="underline" href={admin} target="_blank" rel="noopener noreferrer">
++        打开公司管理后台 · 订阅账号
++      </a>
++    </div>
++  )
++}
 diff --git a/b/src/renderer/src/web/team-entry.ts b/b/src/renderer/src/web/team-entry.ts
 new file mode 100644
 index 0000000..453b96d

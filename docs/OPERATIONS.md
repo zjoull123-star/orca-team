@@ -52,7 +52,7 @@
 
 ## 工作台里的原版功能
 
-个人工作台按上游 Orca 1.4.310 原样提供 RPC 方法，不再有团队白名单。Git 写操作、工作区和仓库管理、文件增删改与搜索、Rewind、附件、Bot 删除/头像/记忆/模板/事项、插件、技能、MCP、Webhooks、自动化和设置里的 AI Provider Accounts 都走上游代码。某项功能在服务器形态下不可用时，返回的是上游自己的提示，不是“Unavailable on this workbench”。
+个人工作台按上游 Orca 1.4.310 原样提供 RPC 方法，不再有团队白名单。Git 写操作、工作区和仓库管理、文件增删改与搜索、Rewind、附件、Bot 删除/头像/记忆/模板/事项、插件、技能、MCP、Webhooks、自动化都走上游代码。设置里的 AI Provider Accounts 改为指向公司管理后台（见下文「公司账号」）。某项功能在服务器形态下不可用时，返回的是上游自己的提示，不是“Unavailable on this workbench”。
 
 保留的团队边界只有三处：WebSocket 只接受门户签发的直连设备链接（`isDirectRuntimeLinkSocket`），中继和 Bot 共享 socket 仍被拒绝；`view` 路由仍关闭；每个成员一个容器，`/work`、`/state` 和会话、Bot 数据只在本人的卷里。因为别人连不进来，Bot 共享和访问授权的方法虽可调用，但同事无法通过门户打开别人的 Bot。
 
@@ -60,7 +60,7 @@
 
 Claude Code、Codex 和 agy 都用厂商原版 CLI，可用工具、读写文件、附件、技能和 TUI 终端模式。Codex 随服务器包提供（`/server/bin/codex` → `codex-native`）。Claude Code 和 agy 不随包提供：运维把原版二进制放进站点目录 `support/agent-cli/bin/`，控制器只读挂载到容器的 `/agent-cli`，并把 `/agent-cli/bin` 放在 `PATH` 最前。没有这个目录时，界面会按上游逻辑提示未安装。
 
-成员在「设置 → AI Provider Accounts」用自己的账号登录。登录状态写在本人的 `/state/home`，别人看不到。公司管理后台的订阅管理保留不变，入口在工作台顶栏「管理后台」。
+三家 CLI 默认用公司账号，成员不需要自己登录，见下文「公司账号」。
 
 本地 Qwen4 35B 不再是 Codex 的默认模型，改成可选的 `qwen` 配置档：终端里运行 `codex --profile qwen`，或在 `~/.codex/config.toml` 写 `profile = "qwen"`。请求仍经 `/link/team-model.sock` 交给宿主机，不需要外网。
 
@@ -76,16 +76,29 @@ Claude Code、Codex 和 agy 都用厂商原版 CLI，可用工具、读写文件
 
 `--container-memory` 和 `--container-pids` 可放宽默认的 1g 内存和 192 个进程，浏览器类 MCP 一般需要 2g 和 512 以上。
 
-### 公司订阅凭据（可选，默认关闭）
+### 公司账号（默认）
 
-默认不向任何成员容器发公司凭据。确需让某个成员用公司订阅时，运维在 `conf/company-env/<actor>.env` 写一行或几行 `KEY=VALUE`，只接受 `CLAUDE_CODE_OAUTH_TOKEN`、`ANTHROPIC_API_KEY`、`OPENAI_API_KEY`、`CODEX_API_KEY`、`GEMINI_API_KEY`。控制器在容器启动前把它复制到该成员的 `~/.config/orca-team/company.env`（0600），启动脚本按行导出，不执行文件内容。删除源文件后，下次启动会删掉副本。
+成员工作台里的原生 Claude Code、Codex 和 agy 默认使用公司管理后台「订阅账号」为每家服务选定的公司账号。凭据只在宿主机，容器里只有占位值：
 
-风险和处理：
+1. 门户进程（`src/gbos.mjs`）在 `state/native/links/<代次>/team-provider.sock` 上运行代理（`src/provider-proxy.mjs`），容器里是 `/link/team-provider.sock`。
+2. 容器启动脚本运行 `/server/bin/provider.mjs`，在容器自己的 `127.0.0.1:6790` 上把连接原样转给这个套接字，并设置：
+   - Claude：`ANTHROPIC_BASE_URL=…/anthropic`、`ANTHROPIC_AUTH_TOKEN=orca-company-placeholder`；
+   - agy：`CLOUD_CODE_URL=…/google`、`AICODE_ENDPOINT_URL=…/aicode`，并在 `~/.gemini/antigravity-cli/` 写入占位登录文件；
+   - Codex：`/server/bin/codex` 默认用 `company` provider（`…/openai`），密钥为占位值。成员传 `-c model_provider=…` 或 `--profile qwen` 时以成员参数为准。
+3. 代理每次请求都按 `accounts.route()` 取当前选定的账号，读取该账号的登录文件，替换为真实的访问令牌后转发给厂商：Anthropic API、ChatGPT Codex 后端、Google Cloud Code 和 aicode。管理员在后台切换账号后，从下一次请求起生效。
+4. 访问令牌快到期或厂商返回 401 时，宿主机在该账号的配置目录运行一次厂商 CLI 的用量读取（Claude `/usage`、Codex `account/rateLimits/read`、`agy usage --json`），由 CLI 自己刷新登录，然后重试一次。刷新令牌不离开宿主机。
 
-- **成员能读到凭据。** 进程环境和这个文件对容器里的成员可见，开了外网就能带走。只给可信成员，按人发独立的凭据。
-- **不要复制宿主机账号目录。** 公司后台用的 Claude/Codex 登录带会轮换的刷新令牌，多处同时使用会互相挤掉登录。只发长期令牌（如 `claude setup-token` 生成的 `CLAUDE_CODE_OAUTH_TOKEN`）或有额度上限的 API Key。
-- **额度和审计。** 用量算在公司账号上，后台的统计分不清是谁用的。应在厂商侧给每把 Key 设上限。
-- **撤销。** 删掉 `conf/company-env/<actor>.env` 只能阻止下次启动拿到凭据；已被复制走的令牌必须在厂商侧吊销。
+用量算在公司账号上，后台订阅统计读的是厂商的账号用量窗口，所以工作台里的用量会计入统计。但统计分不清是哪位成员用的。
+
+门户服务需要能访问厂商。服务环境里没有代理变量时，在门户的 systemd 覆盖里给 `gbos.mjs` 加 `HTTPS_PROXY`/`NO_PROXY`。代理通过 `https.Agent({proxyEnv})` 读取这些变量。
+
+代理只放行 CLI 用到的路径。其余路径返回 403，例如 Anthropic 用 OAuth 登录换取长期 API Key 的接口。
+
+剩余风险：
+
+- 成员拿不到令牌，但只要工作台在运行，就能经代理以公司账号调用这些接口。额度由公司账号承担，可能挤占项目面板的额度，文字面板的额度保护也不覆盖这条路径。
+- 后台把某家服务设为停用或未登录时，代理返回 428，CLI 会报认证失败。
+- 设置里的「AI Provider Accounts」在团队工作台中只显示公司后台入口，不提供个人账号。成员若在开了外网后自行 `codex login` 或 `claude /login`，Codex 和 Claude 仍按上面的环境变量走公司账号。只有显式改用其他 provider 才会用个人登录。
 
 ### 上游不支持或本部署形态做不到的
 
@@ -98,4 +111,4 @@ Claude Code、Codex 和 agy 都用厂商原版 CLI，可用工具、读写文件
 
 ### 离线检查
 
-在 `native` 目录运行 `bash test/units`：`test/member-runtime.py` 检查外网名单、凭据下发和防符号链接，`test/bot-routing.mjs` 检查项目文字面板的参数。`native/test/revision.mjs` 的 N3 场景改为检查原先被拒的方法现在由上游处理。隔离场景的运行步骤不变：备好 PostgreSQL、Playwright、Chromium 和本地容器镜像，执行 `bash test/isolated-prepare`、`python3 -IB test/combined.py` 和 `bash test/start`。勿在已部署的目录运行。
+在 `native` 目录运行 `bash test/units`：`test/member-runtime.py` 检查外网名单，`lab/provider-proxy.test.mjs` 检查公司账号代理的注入、路径限制和 401 刷新，`test/bot-routing.mjs` 检查项目文字面板的参数。`native/test/revision.mjs` 的 N3 场景改为检查原先被拒的方法现在由上游处理。隔离场景的运行步骤不变：备好 PostgreSQL、Playwright、Chromium 和本地容器镜像，执行 `bash test/isolated-prepare`、`python3 -IB test/combined.py` 和 `bash test/start`。勿在已部署的目录运行。

@@ -75,6 +75,10 @@
     "after": "4db71615259b6857745e9b48f75c66077284be0f41b3d87dd010d746b24d2318",
     "before": null
   },
+  "src/renderer/src/components/settings/page/settings-capability-section-renderers.tsx": {
+    "after": "87da32e8ba23b97b1e16c756c182f3634d01d76dd29e5b5afe2045c5047f328b",
+    "before": "adc6ae0ebfbd9e7fa91b4b513a7a16e36cc289893989ed07c402b80d2db77a9a"
+  },
   "src/renderer/src/web/main.tsx": {
     "after": "1a85a4cc040db510758ca3e1248b6f2f9938785b185019eb44a8fe5d2ec2646d",
     "before": "167061c3de056cd98d7d8954d8f722d3e6a61259136016088d48c84e76122b6b"
@@ -86,6 +90,10 @@
   "src/renderer/src/web/runtime/client/web-runtime-connection-transport.ts": {
     "after": "1c43499faf6bb0d2b130f78675a40fb10013e929caa7f5544acf717137162fb0",
     "before": "f95ca6b4d01438db1f0bfd46e8d036bd0fc97fafb47450441df2803479b7a56a"
+  },
+  "src/renderer/src/web/team-company-accounts.tsx": {
+    "after": "6d876b0ab1f8d0ec5c1abc58c4f961c8504d4c1759c22d39cb4feb7475f24b36",
+    "before": null
   },
   "src/renderer/src/web/team-entry.ts": {
     "after": "8f5993513dd8401b7efaa7898dc3ff4317aff80c41ba4db4b1ef510c5a0fa6eb",
