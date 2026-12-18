@@ -1,4 +1,24 @@
 {
+  "mobile/src/bots/MobileBotAgentPage.tsx": {
+    "after": "6d537390b904c7c42b874dce18db5969ccc4d429bd2dbba3eb79aaa966c73c66",
+    "before": "1ac98d36569fce1e3f013b4ce684da18cc4d92d11800b9bd96a2292005e89b24"
+  },
+  "mobile/src/bots/MobileBotSettingsRoot.tsx": {
+    "after": "a1111769d2e870e6a6c72b5e22495f2c2f48db3452b441d6db018166f161408c",
+    "before": "2474106fd09d5b1dd606d4028a876118eafc4067a64e4ffe786e3aca604bded7"
+  },
+  "mobile/src/bots/MobileBotSettingsTab.tsx": {
+    "after": "814d21aa9d65e64d7f0a6344127927ded89e3b42842193a5e0c97d2ef0d16deb",
+    "before": "62077f174c9a8db1451fa727d3c8fc96856fd7e149938ab231cdef64b614cc60"
+  },
+  "mobile/src/bots/MobileNewBotSheet.tsx": {
+    "after": "e58171422d6a9583c00b20b058c7551b5ed11d4e3b0a2dabbf172ade31ec4165",
+    "before": "8cbdcf98b315183bb86befa062dae30b21231fc14680ce8fb015acc6f7ac3fcf"
+  },
+  "mobile/src/bots/new-bot-host-reads.ts": {
+    "after": "ee1bc40e1cdc0f87b60f6766eab0267b127a53cb6d99e5ccc8b5d1da520ef753",
+    "before": "7f26d695c47ba3c75b121f988b0d5df2dc569228c57c98851231e7300e40257c"
+  },
   "src/cli/server/pair.ts": {
     "after": "58fd03e6dfa522ab91f98082359ef41caf18bc43d56f174594fc3a81916ddc4b",
     "before": "24e758c74833704b7b8b14df4b5a3dfdca00ba4169de84ee12b323823d3a4801"
@@ -10,6 +30,14 @@
   "src/cli/specs/pair.ts": {
     "after": "9420b78e3672e71b65a64164a88ab717d56c878fc4cabd02a9e6f88e3ae9e4ad",
     "before": "c1c7d5c3a15e7af81820b7904a2b12a08f5d57b4c75d4093562b95f3a182b62e"
+  },
+  "src/main/acp/launch/acp-structured-launch-resolution.ts": {
+    "after": "3c04584d27b7bccc43f5935e57d57e4f101a8dd4be1bb8e4044719ad48d9fa07",
+    "before": "d1087bbef55a7986a72db01a9494c86adb0034ee7182c0e5c928936dbbe2acd9"
+  },
+  "src/main/antigravity/antigravity-model-listing.ts": {
+    "after": "38a602bff44f4e83e2419f3be4ec78286cf3c8ed12b6bfb507a1b67b2f29b63f",
+    "before": "4f305b80ce4b490718ca6edb7d147f5a993f30ca2e2b916751f2b87a1c165a29"
   },
   "src/main/bots/bot-controller.ts": {
     "after": "d36d94165bc08aa02193cca7eacfc75b70887e22be88c70fc9abcae7b526e792",
@@ -47,8 +75,16 @@
     "after": "b4c067d70266fd9580dcb4efdfc3d51d78c1006ab8174cc28121826a7fd6c584",
     "before": "02707d1c00466c8bfa121dd2db5cd0f315f57a1f7eb6474fc51c1ce098eaeadf"
   },
+  "src/main/runtime/rpc/methods/bots-agent-choices.ts": {
+    "after": "334b631b8e7a311621ec522c459611241aea69e0c078f2a21a2307f9de12bcd8",
+    "before": "3f5eca83bddfbeb8dec0294418cf9f077fdddb81cb3698072c683c8be4d513c9"
+  },
+  "src/main/runtime/rpc/methods/bots-create.ts": {
+    "after": "57ac65a3ed29630d4d8036b4bbe2f21a08b7286c8511afeb1802792a2de1d81f",
+    "before": "b33df456319d666d2905bdc094ce2545082710a38ae51a527b882891337984f3"
+  },
   "src/main/runtime/rpc/methods/bots-update.ts": {
-    "after": "e8480b5766072aa8f5dc5287ce55c6403278b7bdfcaed82d3d31937c7ca2cf48",
+    "after": "89b2783b9a61baeb8ea36772d45bd037b2633aac32528da3d6631e1fefc677d8",
     "before": "0ff349b8986efb889520a918f6bcf62cce7eadd87abc5410c4b4ddde57595a84"
   },
   "src/main/runtime/rpc/methods/pairing/pairing.ts": {
@@ -58,6 +94,10 @@
   "src/main/runtime/rpc/methods/structured-sessions/catalog/structured-agent-session-agents.ts": {
     "after": "33952701efa5c11d7f2513ba3b30ce9ab12cca0b150a883c52ba53eeef3c3622",
     "before": "29af753614fb72d959cd20f1110d25b53179ce09c7deb9ef256117f9ba9c6259"
+  },
+  "src/main/runtime/rpc/methods/structured-sessions/catalog/structured-agent-session-options-read.ts": {
+    "after": "75d1b8ebcd98da0c5b57f0867ace61f0202bc2fb67b14a24d9145a83632d2ff4",
+    "before": "3ea8055941575202dc0d3e6680ae8f16d6448cae469e7d2a59ae2770b42d5d78"
   },
   "src/main/runtime/rpc/mobile/mobile-socket-wiring.ts": {
     "after": "6f69492a0ef8e7e87f5575434ff6710b0272e64b442b72ea140c5dbe2417b251",
@@ -96,11 +136,11 @@
     "before": "b34452c1abf06d18b01392c5a5490e176f231fb6161832d28a2c2a0208b8fa71"
   },
   "src/main/runtime/rpc/server/runtime-rpc-websocket-dispatch.ts": {
-    "after": "7a892f40ed9cb59923047c1081bf6cf8b84b8ce44def084fb027d03e87cb0d62",
+    "after": "cd29beeabbf76a263ed7924609689cd92b9e80c0ab3f5051bdcdd07c3f9ddde2",
     "before": "e3bbd3187db3368ed3a9529297eae2ef9873dd4768a32eccf2f8894402981c57"
   },
   "src/main/runtime/rpc/server/team-admission.ts": {
-    "after": "c3d83f358c9cf0299ec243eb266f698311a7d1089b787b537646fc1383aebf44",
+    "after": "38fabd75721f22f360056b95992efceb4c7353420f6536057e3197633d93e1be",
     "before": null
   },
   "src/renderer/src/archive-utilities.html": {
@@ -114,6 +154,10 @@
   "src/renderer/src/components/agent/use-agent-launch-picker-inventory.ts": {
     "after": "5efcb64bf6932180d792e652e1399f6b06ca957796d7c11edb1378026f470b89",
     "before": "3386c4cb2994505d5c9a582191124c071d57c127bf5ce010556369fbc3a46766"
+  },
+  "src/renderer/src/components/bots/BotAgentLaunchPicker.tsx": {
+    "after": "1e07a6f7534467491d4eca8585703687b68af82f2681e457105f6934b4fc52f9",
+    "before": "407cce7acaea6744771f0c87a5aa19d7412904716b6284bd8e03d7dd34a95bf6"
   },
   "src/renderer/src/components/settings/accounts/AccountsPane.tsx": {
     "after": "50154095ad26c1654d5e211e52bb758eba414b835d7d06542f598947f89c2016",
@@ -136,7 +180,7 @@
     "before": "f95ca6b4d01438db1f0bfd46e8d036bd0fc97fafb47450441df2803479b7a56a"
   },
   "src/renderer/src/web/team-call.ts": {
-    "after": "2aadc6fbe23ea60d19a8894f4121c459f01e432a6cc1a20ba7771f59892a960e",
+    "after": "5cc2b092c45cc88b230a47e01cd9bdb29252a29fd1d34d73fb602150ba3cb10c",
     "before": null
   },
   "src/renderer/src/web/team-entry.ts": {
@@ -148,7 +192,7 @@
     "before": null
   },
   "src/renderer/src/web/team-tools.ts": {
-    "after": "16f0afee4d748f12d2bc77fe52c3ead7850bd213a913de1378e29b393d30869c",
+    "after": "a5705aeac21341849ce592f10cca8cb4bfc17d3440a1be721bda0045e1eeb21b",
     "before": null
   },
   "src/shared/remote-runtime/pairing/pairing-device-admin-contract.ts": {
@@ -164,7 +208,7 @@
     "before": "f5cc63a7cbc103a20d9986e86c60f1f5105430b3f7440d5466a6c68651497a64"
   },
   "src/shared/team-models.ts": {
-    "after": "a549563a82d4f5e5a0ef4f885008596fa1f9633f2a41e7a0f420290092ae98c2",
+    "after": "e3f7f21f7a09025cc9c89f2e405ed61f1188a68ca081253a49dac2fd2e90714d",
     "before": null
   }
 }

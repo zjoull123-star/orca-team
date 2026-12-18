@@ -4,16 +4,31 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<title>订阅账号 · 公司管理后台 · Orca Team</title>
+<title>订阅管理 · 公司管理后台 · Orca Team</title>
 <link rel="stylesheet" href="/admin/subscriptions/ui.css">
 <script type="module" src="/admin/subscriptions/ui.mjs"></script>
 </head>
 <body>
 <main>
 <nav><a href="/team">‹&nbsp; 团队工作台</a><span>公司管理后台</span></nav>
-<h1>订阅账号</h1>
-<p class="intro">每项服务选用一个公司账号。成员在工作区直接选择模型，只有公司管理员能查看和切换账号。</p>
+<h1>订阅管理</h1>
+<p class="intro">查看当前公司账号的订阅额度，或为团队切换账号。</p>
 <div id="status" role="status">正在读取账号…</div>
+<section id="statistics" aria-labelledby="statistics-title" hidden>
+<header>
+<h2 id="statistics-title">订阅统计</h2>
+<div class="tools">
+<div class="segments" role="group" aria-label="额度显示方式">
+<button type="button" id="used" aria-pressed="true">已用</button>
+<button type="button" id="remaining" aria-pressed="false">剩余</button>
+</div>
+<button type="button" id="refresh-stats">刷新统计</button>
+</div>
+</header>
+<div id="readings" aria-live="polite"></div>
+<p class="stats-note">按服务商返回的周期统计。重置时间使用当前设备的时区。</p>
+</section>
+<h2 class="accounts-heading">订阅账号</h2>
 <div id="providers" aria-busy="true"></div>
 <p class="note">切换对之后的请求生效，已发送的内容和私人历史保留。移除账号不会取消厂商订阅。本地 Qwen 无需订阅。</p>
 </main>

@@ -9,14 +9,18 @@ flock -n 9
 parent=$(cat state/parent)
 site=orca-r2-test-site.service
 project=$(cat state/project-root)
-drop="$HOME/.config/systemd/user/$site.d/80-accounts.conf"
-[[ ! -L "$drop" ]]
+dropdir="$HOME/.config/systemd/user/$site.d"
+entries=(20-personal-wake.conf 80-accounts.conf)
 target=${1:-}
 case "$target" in
- next) before=prior; [[ ! -e "$drop" ]];;
- prior) before=next; cmp rollout/80-accounts.conf "$drop";;
+ next) before=prior;;
+ prior) before=next;;
  *) exit 2;;
 esac
+for name in "${entries[@]}";do
+ [[ ! -L "$dropdir/$name" ]]
+ if [[ $target == next ]];then [[ ! -e "$dropdir/$name" ]];else cmp "rollout/$name" "$dropdir/$name";fi
+done
 check_site(){
  if [[ "$1" == next ]];then bash ops/check local;else bash "$parent/ops/check" local;fi
 }
@@ -26,13 +30,18 @@ idle(){
  if systemctl --user is-active --quiet orca-r2-test-cli-turn.service;then return 1;fi
 }
 configure(){
- if [[ "$1" == next ]];then
-   if [[ ! -e "$drop" ]];then (set -C; cat rollout/80-accounts.conf > "$drop");fi
-   cmp rollout/80-accounts.conf "$drop"
- elif [[ -e "$drop" ]];then
-   cmp rollout/80-accounts.conf "$drop"
-   mv "$drop" "proof/held-80-$BASHPID.conf"
- fi
+ local name drop
+ for name in "${entries[@]}";do
+   drop="$dropdir/$name"
+   [[ ! -L "$drop" ]]
+   if [[ "$1" == next ]];then
+     if [[ ! -e "$drop" ]];then (set -C; cat "rollout/$name" > "$drop");fi
+     cmp "rollout/$name" "$drop"
+   elif [[ -e "$drop" ]];then
+     cmp "rollout/$name" "$drop"
+     mv "$drop" "proof/held-$BASHPID-$name"
+   fi
+ done
  systemctl --user daemon-reload
 }
 restore(){
@@ -49,6 +58,13 @@ bash ops/preflight
 personal=$(cat "$project/deploy/personal")
 cmp "$parent/rollout/70-work.conf" "$HOME/.config/systemd/user/$site.d/70-work.conf"
 cmp "$personal/units/$site" "$HOME/.config/systemd/user/$site"
+# The earlier drop-in inserts a step before the original live-process check.
+# Refuse a differently configured base rather than discarding extra preflights.
+mapfile -t base_pre < <(grep '^ExecStartPre=' "$personal/units/$site")
+mapfile -t wake_pre < <(grep '^ExecStartPre=' rollout/20-personal-wake.conf)
+[[ ${#base_pre[@]} == 2 && ${#wake_pre[@]} == 5 && ${wake_pre[0]} == ExecStartPre= ]]
+[[ ${base_pre[0]} == "${wake_pre[1]}" && ${base_pre[1]} == "${wake_pre[4]}" ]]
+[[ ${wake_pre[2]} == *" $PWD/ops/preflight" && ${wake_pre[3]} == *" $PWD/src/personal-prestart.mjs" ]]
 (cd "$personal"; sha256sum --quiet -c checks/site.sha256)
 original=$parent
 if [[ $before == next ]];then original=$PWD;fi

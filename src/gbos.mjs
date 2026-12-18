@@ -1,6 +1,7 @@
 import {accountDirectory} from './account-directory.mjs'
 import {accountRoutes} from './account-routes.mjs'
 import {workspaceTools} from './workspace.mjs'
+import {createPersonalWake,personalOpen} from './personal-wake.mjs'
 import {admitsRelease} from '../stage/edge/local.mjs'
 import {createPanel} from './panel.mjs'
 const projectRoot=readFileSync(new URL('../state/project-root',import.meta.url),'utf8').trim()
@@ -147,6 +148,11 @@ const subscription=accountRoutes({accounts,current,member,busy:tools.queue.cloud
 const registered=resolve('state/native/registry',expected)
 const identity=JSON.parse(read(join(registered,'binding')))
 assert.ok(identity.org===org&&identity.actor===actor&&identity.generation===expected&&!identity.repo_commit&&!existsSync(join(registered,'retired')))
+const personalWake=createPersonalWake({
+ adapter:local,postgres:await personalModule('./release/program/services/team-api/postgres/pool.mjs'),
+ connection:{database,dbPort:port,socketDirectory:host},binding:identity,version:read('support/server/orcad/.version'),
+ report:(phase,ms)=>console.info('personal readiness',phase,ms)
+})
 await safeListen(workspace.server,resolve('state/native/links',expected,'team-cli.sock'))
 const prefix={project:'__Host-session=',portal:'__Host-session=',desk:'__Host-workbench='}
 const tag=role=>role==='project'?'__Host-r2t30project=':'__Host-r2t28'+role+'='
@@ -388,6 +394,15 @@ function serve(req,res){
   return send(code,fields)
  }
  const upstream=team?project.edge:edge
+ if(role==='portal'&&req.method==='POST'&&req.url==='/open'){
+   // Do not start the 60-second ticket clock until the original runtime is ready.
+   return personalOpen({
+     req,res,portal,ctx,owner:actor,wake:personalWake,
+     current:()=>!stopping&&live(ctx)&&sessions.get(ctx.prior)===ctx.state&&!existsSync(join(registered,'retired')),
+     denied:()=>page(res,403,message),retry:()=>retry(res),
+     forward:()=>upstream.emit('request',req,res)
+   }).catch(()=>{if(!res.headersSent&&!res.destroyed)retry(res);else res.destroy()})
+ }
  upstream.emit('request',req,res)
 }
 const web=http.createServer({headersTimeout:12000,requestTimeout:95000},(req,res)=>{
@@ -413,7 +428,7 @@ async function stop(){
  web.close()
  for(const id of sessions.keys())retire(id)
  const timer=setTimeout(()=>process.exit(1),24000)
- try {await tools.close();await accounts.close();await Promise.all([project.gateway.stop(),gateway.stop(),project.tools.close()]);clearTimeout(timer);process.exit(0)}
+ try {await personalWake.drain();await tools.close();await accounts.close();await Promise.all([project.gateway.stop(),gateway.stop(),project.tools.close()]);clearTimeout(timer);process.exit(0)}
  catch {process.exit(1)}
 }
 process.once('SIGTERM',stop)

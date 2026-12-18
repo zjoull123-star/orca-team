@@ -4,7 +4,10 @@ import net from 'node:net'
 import {readFileSync} from 'node:fs'
 import {createHash} from 'node:crypto'
 export const models=Object.freeze(JSON.parse(readFileSync(new URL('./routes.json',import.meta.url))))
-export const agentFor=model=>Object.keys(models).find(k=>models[k].id===model)
+const catalog=JSON.parse(readFileSync(new URL('./team-models.json',import.meta.url))).models
+export const localModels=catalog.filter(m=>m.slug===models.qwen.id)
+export const agentFor=(model,listed)=>model===models.qwen.id?'qwen':
+ listed?.some(m=>m.modelId===model)?'codex':undefined
 export function userText(blocks) {
  if(typeof blocks==='string')return [blocks]
  if(!Array.isArray(blocks))return []
@@ -20,8 +23,36 @@ export const errors={
  unknown:'服务未确认结果，系统不会自动重发。',
  model:'当前模型不可用，请改选其他模型。'
 }
-export function ask(engine,blocks,signal){
- if(!['claude','agy','codex'].includes(engine))throw Error(errors.model)
+// A catalog read uses the enrolled workbench socket, never a login or a
+// separate network connection. Only the host can choose a subscription.
+export function subscriptionModels(engine){
+ if(!['agy','codex','claude'].includes(engine))throw Error(errors.model)
+ return new Promise((resolve,reject)=>{
+  const socket=net.connect('/link/team-cli.sock')
+  let buf=''
+  const fail=()=>{socket.destroy();reject(Error(errors.model))}
+  socket.setTimeout(25000,fail)
+  socket.once('error',fail)
+  socket.once('connect',()=>socket.write(JSON.stringify({list:engine})+'\n'))
+  socket.setEncoding('utf8').on('data',chunk=>{
+   if((buf+=chunk).length>65536)return fail()
+   if(!buf.endsWith('\n'))return
+   try{
+    const msg=JSON.parse(buf)
+    if(msg.kind!=='models'||!Array.isArray(msg.rows)||!msg.rows.length||msg.rows.length>128||
+       msg.rows.some(m=>typeof m.modelId!=='string'||typeof m.name!=='string'||/[\t\r\n]/.test(m.modelId+m.name)||
+         (engine!=='agy'&&(!Array.isArray(m.efforts)||m.efforts.some(level=>typeof level!=='string')))))return fail()
+    resolve(msg.rows)
+    socket.destroy()
+   }catch{fail()}
+  })
+  socket.once('close',()=>reject(Error(errors.model)))
+ })
+}
+export const agyModels=()=>subscriptionModels('agy')
+export function ask(engine,blocks,signal,model,listed){
+ if(!['claude','agy','codex'].includes(engine)||
+   !listed?.some(m=>m.modelId===model))throw Error(errors.model)
  // The model never gets the full CLI input. Check only hashes of text blocks
  // against the explicit composer input. System instructions and tool output
  // from the CLI stay inside the isolated workspace.
@@ -40,14 +71,14 @@ export function ask(engine,blocks,signal){
   const stop=()=>socket.destroy()
   const timer=setTimeout(stop,302000)
   signal?.addEventListener('abort',stop,{once:true})
-  socket.once('connect',()=>socket.write(JSON.stringify({engine,hashes:[...parts].slice(-80)})+'\n'))
+  socket.once('connect',()=>socket.write(JSON.stringify({engine,model,hashes:[...parts].slice(-80)})+'\n'))
   let buf=''
   socket.setEncoding('utf8').on('data',s=>{
    if((buf+=s).length>128000)return stop()
    if(!buf.endsWith('\n'))return
    try {
     const msg=JSON.parse(buf)
-    if(msg.kind==='answer'&&msg.model===models[engine].id&&typeof msg.text==='string'&&msg.text.trim()&&msg.text.length<=20000)resolve(msg.text)
+    if(msg.kind==='answer'&&msg.model===model&&typeof msg.text==='string'&&msg.text.trim()&&msg.text.length<=20000)resolve(msg.text)
     else reject(Error(Object.hasOwn(errors,msg.reason)?errors[msg.reason]:errors.unknown))
    }catch{reject(Error(errors.unknown))}
    stop()

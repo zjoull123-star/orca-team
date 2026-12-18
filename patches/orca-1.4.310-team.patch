@@ -1,3 +1,419 @@
+diff --git a/a/mobile/src/bots/MobileBotAgentPage.tsx b/b/mobile/src/bots/MobileBotAgentPage.tsx
+index 2149e9e..4fafee8 100644
+--- a/a/mobile/src/bots/MobileBotAgentPage.tsx
++++ b/b/mobile/src/bots/MobileBotAgentPage.tsx
+@@ -3,6 +3,7 @@
+ import { useState, type ReactNode } from 'react'
+ import { RotateCcw } from 'lucide-react-native'
+ import { isBotAgent, type BotAgent } from '../../../src/shared/bot-types'
++import { teamBotModelName, teamBotModel, teamEffort, teamEffortLabel, teamLaunch } from '../../../src/shared/team-models'
+ import {
+   botLaunchFromChoices,
+   botLaunchWithPicks,
+@@ -25,7 +26,7 @@ import type { RpcClient } from '../transport/rpc/rpc-client-contract'
+ import type { SheetBot } from './bot-sheet-operations'
+ import { botAgentLabel } from './mobile-bot-sheet-copy'
+ import { useNewBotAgentChoices } from './MobileNewBotPickers'
+-import { useBotModelChoices } from './use-bot-model-choices'
++import { useBotModelChoices, type BotModelChoices } from './use-bot-model-choices'
+ import { PushLevels } from '../components/bottom-drawer/BottomDrawer'
+ 
+ export function MobileBotAgentPage(props: {
+@@ -36,18 +37,34 @@ export function MobileBotAgentPage(props: {
+   banner: ReactNode
+   onBack: { label: string; onPress: () => void }
+   /** Saves the new agent; its old launch belongs to the old agent, so it goes too. */
+-  onSwitch: (agent: BotAgent) => Promise<void>
++  onSwitch: (agent: BotAgent, launch?: BotLaunch) => Promise<void>
+   /** Saves its model and options; null goes back to the chat defaults. */
+   onLaunch: (launch: BotLaunch | null) => void
+ }) {
+   const colors = useMobileColors()
+   const t = useMobileTranslation()
+   const { bot } = props
+-  const choices = useNewBotAgentChoices(props.client)?.agents ?? null
+-  const [switching, setSwitching] = useState<BotAgent | null>(null)
++  const answer = useNewBotAgentChoices(props.client)
++  const choices = answer?.agents ?? null
++  const [switching, setSwitching] = useState<{ agent: BotAgent; launch?: BotLaunch } | null>(null)
+   const [picking, setPicking] = useState<'model' | 'effort' | null>(null)
+   const [legacyToggled, setLegacyToggled] = useState<boolean | null>(null)
+-  const modelChoices = useBotModelChoices(props.client, props.online, bot)
++  const catalog = useBotModelChoices(answer && !answer.teamModels ? props.client : null, props.online, bot)
++  const rows = answer?.teamModels
++  const current = bot.launch?.model
++    ? teamBotModel(bot.launch.model, rows, bot.agent)
++    : rows?.find((m) => m.agent === bot.agent)
++  const teamModels = rows?.map(({ id, label, agent }) => ({
++    id, label, agent, isDefault: false, efforts: []
++  }))
++  const modelChoices: BotModelChoices | null = teamModels
++    ? {
++        models: teamModels,
++        modelId: current?.id,
++        model: teamModels.find((m) => m.id === current?.id),
++        effort: undefined
++      }
++    : catalog
+   const closePicking = () => {
+     setPicking(null)
+     setLegacyToggled(null)
+@@ -61,7 +78,14 @@ export function MobileBotAgentPage(props: {
+         }
+       : null
+   )
+-  const { model, modelId, effort } = modelChoices ?? {}
++  const { model, modelId } = modelChoices ?? {}
++  const level = current ? teamEffort(current, bot.launch?.model, bot.launch?.options?.effort) : null
++  const effort = current && level
++    ? {
++        value: level,
++        option: { kind: { choices: current.efforts.map((v) => ({ value: v, label: teamEffortLabel(current, v) })) } }
++      }
++    : modelChoices?.effort
+   const selectedModelId = model?.id ?? modelId ?? ''
+   const currentModelIsLegacy = Boolean(
+     modelChoices?.models.some((choice) => choice.id === selectedModelId && choice.isLegacy)
+@@ -69,6 +93,20 @@ export function MobileBotAgentPage(props: {
+   const legacyExpanded = legacyToggled ?? currentModelIsLegacy
+   const pick = (optionId: 'model' | 'effort', value: string) => {
+     closePicking()
++    if (rows && optionId === 'effort') {
++      if (current && current.efforts.includes(value) && level !== value)
++        props.onLaunch(teamLaunch(current, value))
++      return
++    }
++    if (rows && optionId === 'model') {
++      const selected = rows.find((row) => row.id === value)
++      if (selected && selected.agent !== bot.agent) {
++        setSwitching({ agent: selected.agent, launch: teamLaunch(selected) })
++      } else if (selected && (value !== current?.id || !bot.launch?.model)) {
++        props.onLaunch(teamLaunch(selected, selected.engine === current?.engine ? level : null))
++      }
++      return
++    }
+     const pickedModel = optionId === 'model' ? value : modelId
+     // With no model known, an effort is kept on its own rather than adopting a model.
+     const launch = pickedModel
+@@ -87,7 +125,7 @@ export function MobileBotAgentPage(props: {
+             title={
+               picking === 'model'
+                 ? t('bots.settings.model', 'Model')
+-                : t('bots.settings.effort', 'Effort')
++                : rows ? '思考强度' : t('bots.settings.effort', 'Effort')
+             }
+             onBack={{
+               label: t('bots.settings.backToAgent', 'Back to Agent and model'),
+@@ -146,7 +184,7 @@ export function MobileBotAgentPage(props: {
+       )
+     }
+     if (switching) {
+-      const agent = botAgentLabel(switching)
++      const agent = botAgentLabel(switching.agent)
+       return (
+         <ConfirmContent
+           title={t('bots.agentSwitch.title', 'Switch {{name}} to {{agent}}?', {
+@@ -170,7 +208,7 @@ export function MobileBotAgentPage(props: {
+           ].join('\n')}
+           confirmLabel={t('bots.agentSwitch.action', 'Switch to {{agent}}', { agent })}
+           onCancel={() => setSwitching(null)}
+-          onConfirm={() => void props.onSwitch(switching)}
++          onConfirm={() => void props.onSwitch(switching.agent, switching.launch)}
+         />
+       )
+     }
+@@ -197,7 +235,8 @@ export function MobileBotAgentPage(props: {
+               disabled={props.disabled}
+               onPress={() => {
+                 if (agent !== bot.agent) {
+-                  setSwitching(agent)
++                  const initial = rows?.find((row) => row.agent === agent)
++                  setSwitching({ agent, ...(initial ? { launch: teamLaunch(initial) } : {}) })
+                 }
+               }}
+             />
+@@ -214,13 +253,16 @@ export function MobileBotAgentPage(props: {
+           >
+             <DrillRow
+               label={t('bots.settings.model', 'Model')}
+-              value={model?.label ?? modelId ?? t('bots.settings.modelDefault', 'Default')}
++              value={teamModels && !current && bot.launch?.model ? '原模型不可用，请重新选择'
++                : teamModels && modelId
++                ? teamBotModelName(modelId, rows)
++                : model?.label ?? modelId ?? t('bots.settings.modelDefault', 'Default')}
+               disabled={props.disabled}
+               onPress={() => setPicking('model')}
+             />
+             {effort ? (
+               <DrillRow
+-                label={t('bots.settings.effort', 'Effort')}
++                label={rows ? '思考强度' : t('bots.settings.effort', 'Effort')}
+                 value={
+                   effort.option.kind.choices.find((choice) => choice.value === effort.value)
+                     ?.label ?? effort.value
+diff --git a/a/mobile/src/bots/MobileBotSettingsRoot.tsx b/b/mobile/src/bots/MobileBotSettingsRoot.tsx
+index a489762..e513241 100644
+--- a/a/mobile/src/bots/MobileBotSettingsRoot.tsx
++++ b/b/mobile/src/bots/MobileBotSettingsRoot.tsx
+@@ -9,6 +9,7 @@ import {
+   type BotNotifications
+ } from '../../../src/shared/bot-types'
+ import { mobilePermissionModeCopy } from './mobile-permission-mode-copy'
++import { teamBotModelName } from '../../../src/shared/team-models'
+ import { botStartingPermission } from '../../../src/shared/bots/bot-access-reach'
+ import { ListRow } from '../components/list/ListGroup'
+ import {
+@@ -176,7 +177,7 @@ export function MobileBotSettingsRoot(props: {
+         <Section title={t('bots.settings.agent', 'Agent')}>
+           <DrillRow
+             label={t('bots.settings.agentAndModel', 'Agent and model')}
+-            value={`${agent} · ${bot.launch?.model ?? t('bots.settings.chatDefault', 'your chat default')}`}
++            value={`${agent} · ${bot.launch?.model ? teamBotModelName(bot.launch.model) : t('bots.settings.chatDefault', 'your chat default')}`}
+             detail
+             onPress={() => props.open('agent')}
+           />
+diff --git a/a/mobile/src/bots/MobileBotSettingsTab.tsx b/b/mobile/src/bots/MobileBotSettingsTab.tsx
+index fe828c2..92548b3 100644
+--- a/a/mobile/src/bots/MobileBotSettingsTab.tsx
++++ b/b/mobile/src/bots/MobileBotSettingsTab.tsx
+@@ -107,7 +107,12 @@ export function MobileBotSettingsTab(props: {
+       const reply = botUpdate.interpret(
+         await botUpdate.request(
+           props.client,
+-          { botId: bot.id, updates },
++          {
++            botId: bot.id,
++            updates,
++            ...((updates.launch !== undefined || updates.agent !== undefined) &&
++            bot.updatedAt !== undefined ? { expectedUpdatedAt: bot.updatedAt } : {})
++          },
+           { failWhenDisconnected: true }
+         )
+       )
+@@ -271,9 +276,9 @@ export function MobileBotSettingsTab(props: {
+           banner={offlineBanner}
+           onBack={backToSettings}
+           onLaunch={(launch) => void save({ launch })}
+-          onSwitch={async (agent) => {
++          onSwitch={async (agent, launch) => {
+             // The Home Chat starts fresh now, not on its next message, as the desktop's switch does.
+-            if ((await save({ agent, launch: null })) && props.client) {
++            if ((await save({ agent, launch: launch ?? null })) && props.client) {
+               await ensureBotHomeChat(props.client, bot.id, undefined, hostUpdateLine).then(
+                 ({ refusal }) => refusal && props.showToast(refusal, 3000)
+               )
+diff --git a/a/mobile/src/bots/MobileNewBotSheet.tsx b/b/mobile/src/bots/MobileNewBotSheet.tsx
+index dc55ed5..1c01fa6 100644
+--- a/a/mobile/src/bots/MobileNewBotSheet.tsx
++++ b/b/mobile/src/bots/MobileNewBotSheet.tsx
+@@ -6,6 +6,9 @@ import { MessageBox } from '../components/composer-input/MessageBox'
+ import { TextField } from '../components/composer-input/TextField'
+ import { ListGroup, ListRow } from '../components/list/ListGroup'
+ import { SheetHeader } from '../components/nav-bar/SheetHeader'
++import { ActionSheetModal } from '../components/sheets/ActionSheetModal'
++import { MobileAgentIcon } from '../components/icons/MobileAgentIcon'
++import { teamBotModelName, teamEffort, teamEffortLabel, teamLaunch } from '../../../src/shared/team-models'
+ import { useMobileTranslation } from '../i18n/use-mobile-translation'
+ import { triggerError, triggerSuccess } from '../platform/haptics/haptics'
+ import { SettingsNote, SettingsSection } from '../settings/settings-screen-frame'
+@@ -95,6 +98,8 @@ function NewBotForm(props: NewBotSheetProps) {
+   const [computerId, setComputerId] = useState(props.computerId)
+   // The owner's own pick; until then the seed's agent (`keptAgent`).
+   const [picked, setPicked] = useState<BotAgent | undefined>()
++  const [pickedModel, setPickedModel] = useState<string>()
++  const [pickedEffort, setPickedEffort] = useState<string>()
+   const [avatar, setAvatar] = useState(() =>
+     seed?.proposal.mascot && isBotMascotId(seed.proposal.mascot)
+       ? mascotAvatar(seed.proposal.mascot)
+@@ -108,9 +113,10 @@ function NewBotForm(props: NewBotSheetProps) {
+   const [proposal, setProposal] = useState<{ value: BotProposal; origin: string } | null>(
+     seed ? { value: seed.proposal, origin: seed.origin } : null
+   )
+-  const [picking, setPicking] = useState<'template' | 'computer' | 'agent' | null>(null)
++  type Picker = 'template' | 'computer' | 'agent' | 'model' | 'effort'
++  const [picking, setPicking] = useState<Picker | null>(null)
+   // While the computer makes the bot the form stays as it is, as the desktop dialog does.
+-  const pick = (next: 'template' | 'computer' | 'agent') => {
++  const pick = (next: Picker) => {
+     if (!creating) {
+       setPicking(next)
+     }
+@@ -135,6 +141,10 @@ function NewBotForm(props: NewBotSheetProps) {
+   // kept; until it answers, the kept one shows.
+   const kept = keptAgent(picked, seed, answer)
+   const agent = kept ?? answer?.defaultAgent ?? choices?.[0] ?? 'claude'
++  const models = !seed && !proposal && !importing && !receiving ? answer?.teamModels : undefined
++  const selected = models?.find((m) => m.agent === agent && m.id === pickedModel) ??
++    models?.find((m) => m.agent === agent)
++  const level = selected ? teamEffort(selected, undefined, pickedEffort) : undefined
+   const otherAccount = useOtherOrcaAccount(
+     computer?.hostId.startsWith('runtime:') ? client : null,
+     computer ? props.pairedClientFor(computer.id) : null
+@@ -145,7 +155,7 @@ function NewBotForm(props: NewBotSheetProps) {
+   const template = botTemplate(proposal?.value.templateId)
+   // Until the computer says which agents it has, or when it has none, it makes no bot, as the desktop's New bot.
+   const agentsReady = client !== null && choices !== null && choices.length > 0
+-  const ready = trimmed.length > 0 && agentsReady
++  const ready = trimmed.length > 0 && agentsReady && (!models || !!selected)
+ 
+   // An import names its bot on its own page.
+   const create = async (imported?: { name: string; importFrom: BotImportFrom }) => {
+@@ -174,6 +184,7 @@ function NewBotForm(props: NewBotSheetProps) {
+                       ...(seed?.fromOffer ? { fromOffer: seed.fromOffer } : {})
+                     })
+                   : { name: trimmed, agent }),
++                ...(selected ? { launch: teamLaunch(selected, level) } : {}),
+                 avatar,
+                 ...(seed?.takingOver ? { takingOver: true as const } : {})
+               }
+@@ -225,7 +236,25 @@ function NewBotForm(props: NewBotSheetProps) {
+       agent={choices?.length === 0 ? null : agent}
+       loading={client !== null && choices === null}
+       onPick={() => pick('agent')}
+-    />
++    />,
++    ...(selected ? [
++      <ListRow
++        key="model"
++        title={t('bots.settings.model', 'Model')}
++        value={teamBotModelName(selected.id, models)}
++        picker
++        onPress={() => pick('model')}
++      />
++    ] : []),
++    ...(selected && level ? [
++      <ListRow
++        key="effort"
++        title="思考强度"
++        value={teamEffortLabel(selected, level)}
++        picker
++        onPress={() => pick('effort')}
++      />
++    ] : [])
+   ]
+   const note = newBotComputerNote(t, {
+     host: computer?.label ?? '',
+@@ -261,7 +290,11 @@ function NewBotForm(props: NewBotSheetProps) {
+         visible={props.visible && picking === 'computer'}
+         computers={props.computers}
+         chosen={computerId}
+-        onPick={setComputerId}
++        onPick={(id) => {
++          setPickedModel(undefined)
++          setPickedEffort(undefined)
++          setComputerId(id)
++        }}
+         onClose={() => setPicking(null)}
+       />
+       <NewBotAgentSheet
+@@ -269,9 +302,50 @@ function NewBotForm(props: NewBotSheetProps) {
+         hostLabel={computer?.label ?? ''}
+         agents={choices?.length ? choices : [agent]}
+         chosen={agent}
+-        onPick={setPicked}
++        onPick={(next) => {
++          if (next !== agent) {
++            setPickedModel(undefined)
++            setPickedEffort(undefined)
++          }
++          setPicked(next)
++        }}
+         onClose={() => setPicking(null)}
+       />
++      {models && (
++        <ActionSheetModal
++          visible={props.visible && picking === 'model'}
++          title={t('bots.settings.model', 'Model')}
++          onClose={() => setPicking(null)}
++          actions={[...models].sort((a, b) =>
++            Number(b.agent === agent) - Number(a.agent === agent)
++          ).map((model) => ({
++            id: model.id,
++            group: model.engine,
++            label: model.label,
++            renderIcon: () => <MobileAgentIcon agentId={model.agent} size={16} />,
++            checked: model.id === selected?.id,
++            onPress: () => {
++              if (model.engine !== selected?.engine || !model.efforts.includes(pickedEffort ?? ''))
++                setPickedEffort(undefined)
++              setPicked(model.agent)
++              setPickedModel(model.id)
++            }
++          }))}
++        />
++      )}
++      {selected && level && (
++        <ActionSheetModal
++          visible={props.visible && picking === 'effort'}
++          title="思考强度"
++          onClose={() => setPicking(null)}
++          actions={selected.efforts.map((value) => ({
++            id: value,
++            label: teamEffortLabel(selected, value),
++            checked: level === value,
++            onPress: () => setPickedEffort(value)
++          }))}
++        />
++      )}
+       <MobileBotImportSheet
+         // A folder or pick from one computer never goes to another.
+         key={computerId ?? ''}
+diff --git a/a/mobile/src/bots/new-bot-host-reads.ts b/b/mobile/src/bots/new-bot-host-reads.ts
+index e40b14c..ab9b8cb 100644
+--- a/a/mobile/src/bots/new-bot-host-reads.ts
++++ b/b/mobile/src/bots/new-bot-host-reads.ts
+@@ -6,6 +6,7 @@ import {
+   type BotOfferReadEntry
+ } from '../../../src/shared/bots/bot-offer-agent-read-cache'
+ import type { BotNewChatAgent } from '../../../src/shared/bots/bot-agent-choices'
++import { type TeamBotModel } from '../../../src/shared/team-models'
+ import {
+   BOT_AGENTS,
+   BOT_NEW_AGENT_PRIORITY,
+@@ -28,6 +29,13 @@ const botAgentChoicesRead = bindDeferredRpcOperation(
+         .looseObject({
+           // A teammate's share connection is answered only `newChatAgents`.
+           agents: z.array(z.string()).optional(),
++          teamModels: z.array(z.string()).optional(),
++          teamCatalog: z.array(z.object({
++            agent: z.enum(['antigravity','claude','codex']), engine: z.enum(['agy','claude','codex','qwen']),
++            family: z.string().optional(), id: z.string(), label: z.string(),
++            efforts: z.array(z.string()), defaultEffort: z.string().nullable(),
++            variants: z.record(z.string(), z.string())
++          })).max(385).optional().catch([]),
+           defaultAgent: z.unknown().optional(),
+           unavailable: z.record(z.string(), z.string()).optional().catch(undefined),
+           newChatAgents: z
+@@ -35,7 +43,7 @@ const botAgentChoicesRead = bindDeferredRpcOperation(
+             .optional()
+             .catch(undefined)
+         })
+-        .transform(({ agents, defaultAgent, unavailable, newChatAgents }): NewBotAgentChoices => {
++        .transform(({ agents, defaultAgent, unavailable, newChatAgents, teamModels, teamCatalog }): NewBotAgentChoices => {
+           const newChat = newChatAgents
+             ? {
+                 newChatAgents: newChatAgents.map(({ agent, unavailable: reason }) => ({
+@@ -55,6 +63,11 @@ const botAgentChoicesRead = bindDeferredRpcOperation(
+             BOT_NEW_AGENT_PRIORITY.find((agent) => known.includes(agent))
+           return {
+             agents: known,
++            ...(teamModels
++              ? { teamModels: (teamCatalog ?? []).filter(
++                  (row) => known.includes(row.agent) && teamModels.includes(row.id)
++                ) }
++              : {}),
+             defaultAgent: picked,
+             unavailable: Object.fromEntries(
+               BOT_AGENTS.flatMap((agent) =>
+@@ -70,6 +83,8 @@ const botAgentChoicesRead = bindDeferredRpcOperation(
+ 
+ export type NewBotAgentChoices = {
+   agents: BotAgent[]
++  /** Present only on a Team host. Never infer a model from an unrecognized provider. */
++  teamModels?: readonly TeamBotModel[]
+   /** The agent the host's own New bot picks first; an older host's is inferred the same way. */
+   defaultAgent?: BotAgent
+   /** The host couldn't say what New bot offers; `agents` is then every agent. */
 diff --git a/a/src/cli/server/pair.ts b/b/src/cli/server/pair.ts
 index bda1e3e..7bdfb82 100644
 --- a/a/src/cli/server/pair.ts
@@ -69,6 +485,93 @@ index b7891b7..de771c9 100644
    {
      path: ['pair', 'revoke'],
      summary: 'Revoke access for a device or access link by ID',
+diff --git a/a/src/main/acp/launch/acp-structured-launch-resolution.ts b/b/src/main/acp/launch/acp-structured-launch-resolution.ts
+index 180dbd9..4f1c1ef 100644
+--- a/a/src/main/acp/launch/acp-structured-launch-resolution.ts
++++ b/b/src/main/acp/launch/acp-structured-launch-resolution.ts
+@@ -293,6 +293,15 @@ export function acpStructuredLaunchPart(
+         fullAccess,
+         ...(allowUserOverrides ? {} : { allowUserOverrides: false }),
+         ...visualsPack.fields,
++        // The pinned Team text bridge can only relay an explicitly submitted
++        // message. Keep the Bot's standing instructions local. Let ACP omit
++        // unsupported metadata instead of sending the preamble as user text.
++        ...(process.env.ORCA_TEAM_WORKDIR === '/work' &&
++        spec.agent === 'antigravity' &&
++        command === '/server/bin/agy' &&
++        prefixArgs.length === 0
++          ? { sessionMetaOptional: true as const }
++          : {}),
+         ...(mcpServers.length > 0 ? { mcpServers } : {}),
+         orcaMcpServerNames,
+         ...(tools.botId || basis.readOnly ? { botScopedMcp: true as const } : {}),
+diff --git a/a/src/main/antigravity/antigravity-model-listing.ts b/b/src/main/antigravity/antigravity-model-listing.ts
+index 217b578..c611db4 100644
+--- a/a/src/main/antigravity/antigravity-model-listing.ts
++++ b/b/src/main/antigravity/antigravity-model-listing.ts
+@@ -4,6 +4,10 @@ import {
+   antigravityModelChoices
+ } from '../acp/acp-dialects/antigravity-dialect'
+ import { acpModelMenuModels } from '../acp/options/acp-model-menu'
++import { execFile } from 'node:child_process'
++import { promisify } from 'node:util'
++import { parseAntigravityLevelModelId } from '../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-antigravity'
++import { teamBotModels, type TeamBotModel } from '../../shared/team-models'
+ 
+ /** `agy models` prints "<id>\t<name>" per model and level; the menu is the one a chat builds. */
+ export function parseAgyModelListing(stdout: string): AgentSessionModelOption[] {
+@@ -23,3 +27,51 @@ export function parseAgyModelListing(stdout: string): AgentSessionModelOption[]
+     currentModel: undefined
+   })
+ }
++
++// Project the same listing into the original desktop model catalog and the
++// phone's Bot sheet. Keep the exact listed ID for every selectable level.
++export function teamAgyListing(stdout: string) {
++  const models: AgentSessionModelOption[] = []
++  const rows: TeamBotModel[] = []
++  const ids = stdout.trim().split(/\r?\n/).map(line => line.split('\t')[0]!)
++  const unique = new Set(ids)
++  if (!stdout.trim() || unique.size !== ids.length || ids.length > 128) return { models, rows }
++  const preferred = unique.has('gemini-4-neon-high') ? 'gemini-4-neon-high' : ids[0]
++  for (const model of parseAgyModelListing(stdout)) {
++    const variants: Record<string, string> = {}
++    const single = parseAntigravityLevelModelId(model.id)
++    if (unique.has(model.id) && single) variants[single.level] = model.id
++    for (const { value } of model.efforts) {
++      const exact = ids.find(id => {
++        const part = parseAntigravityLevelModelId(id)
++        return part?.family === model.id && part.level === value
++      })
++      if (exact) variants[value] = exact
++    }
++    const efforts = Object.keys(variants)
++    const defaultEffort = (variants.high ? 'high' : efforts[0]) ?? null
++    const id = defaultEffort ? variants[defaultEffort]! : model.id
++    if (!unique.has(id) || teamBotModels.some(m => m.id === id)) continue
++    const isDefault = id === preferred || Object.values(variants).includes(preferred!)
++    models.push({ ...model, isDefault, ...(defaultEffort ? { defaultEffort } : {}) })
++    const row: TeamBotModel = {
++      agent: 'antigravity', engine: 'agy', family: model.id, id,
++      label: 'agy · ' + model.label, efforts, defaultEffort, variants
++    }
++    if (isDefault) rows.unshift(row)
++    else rows.push(row)
++  }
++  return { models, rows }
++}
++
++let listing: Promise<ReturnType<typeof teamAgyListing>> | undefined
++export function readTeamAgyListing() {
++  if (process.env.ORCA_TEAM_WORKDIR !== '/work') return Promise.resolve({ models: [], rows: [] })
++  // The company gateway owns the subscription-keyed cache. Never retain
++  // an old account's list in the native process on a failed refresh.
++  return listing ??= promisify(execFile)('/server/bin/agy', ['models'], {
++    timeout: 25500, maxBuffer: 65536, encoding: 'utf8'
++  }).then(({ stdout }) => teamAgyListing(stdout))
++    .catch(() => ({ models: [], rows: [] }))
++    .finally(() => { listing = undefined })
++}
 diff --git a/a/src/main/bots/bot-controller.ts b/b/src/main/bots/bot-controller.ts
 index 1bbc5fa..ffab272 100644
 --- a/a/src/main/bots/bot-controller.ts
@@ -393,14 +896,98 @@ index b457274..8bff36f 100644
  }
  
  export type RpcEnvelopeMeta = {
+diff --git a/a/src/main/runtime/rpc/methods/bots-agent-choices.ts b/b/src/main/runtime/rpc/methods/bots-agent-choices.ts
+index 2f332fb..1920f66 100644
+--- a/a/src/main/runtime/rpc/methods/bots-agent-choices.ts
++++ b/b/src/main/runtime/rpc/methods/bots-agent-choices.ts
+@@ -16,6 +16,7 @@ import {
+   type BotNewChatAgent
+ } from '../../../../shared/bots/bot-agent-choices'
+ import type { BotAgent } from '../../../../shared/bot-types'
++import { teamChoices } from '../server/team-admission'
+ import { SHARE_SCOPED } from '../../../../shared/bots/bot-share-rpc-methods'
+ import { botShareScopedView } from '../../../bots/team-share/bot-share-scoped-view'
+ import { nativeChatPreferenceFor } from '../../../../shared/agent-launch/choices/structured-native-chat-launch-route'
+@@ -143,7 +144,19 @@ export const BOT_AGENT_CHOICES_METHOD = defineMethod({
+     }
+     const { runtime } = context
+     if (proposedName === undefined) {
+-      return hostBotAgentChoices(runtime)
++      const choices = await hostBotAgentChoices(runtime)
++      if (process.env.ORCA_TEAM_WORKDIR !== '/work') return choices
++      // Team installs its transports with the workbench. An upstream
++      // install prompt is not a runnable Bot provider.
++      const available = await teamChoices(choices.agents.filter(agent => !choices.unavailable[agent]))
++      const agents = choices.agents.filter((agent) => available.some((m) => m.agent === agent))
++      return {
++        ...choices,
++        agents,
++        defaultAgent: newBotAgent(agents, choices.defaultAgent),
++        teamModels: available.map((row) => row.id),
++        teamCatalog: available
++      }
+     }
+     const wanted = proposedName.toLowerCase()
+     const offer = {
+diff --git a/a/src/main/runtime/rpc/methods/bots-create.ts b/b/src/main/runtime/rpc/methods/bots-create.ts
+index 4cd7ef5..e5c31b6 100644
+--- a/a/src/main/runtime/rpc/methods/bots-create.ts
++++ b/b/src/main/runtime/rpc/methods/bots-create.ts
+@@ -54,13 +54,22 @@ export const BOT_CREATE_METHOD = defineMethod({
+     } else if (fromTemplate) {
+       bot = await createBotFromTemplate(botShareCreateDeps(runtime), { ...params, fromTemplate })
+     } else {
+-      bot = await runtime.bots.create(params)
++      // An explicit Team model must not inherit the upstream full-access
++      // default. Claude still requires affirmative consent at admission.
++      bot = await runtime.bots.create(
++        process.env.ORCA_TEAM_WORKDIR === '/work' && params.launch?.model
++          ? { ...params, permissionMode: 'ask' }
++          : params
++      )
+     }
+     if (bot.projectId) {
+       runtime.notifyMcpServersChanged?.()
+     }
+     // Made in Hand to bot: its first turn is the hand-over, once the workspace is under its home.
+-    if (takingOver) {
++    // Team only authorizes cloud text from a user's composer. For an explicit
++    // model, let chat.open create the native Home. Do not send an unapproved
++    // synthetic greeting that would leave a failed first turn on that Home.
++    if (takingOver || (process.env.ORCA_TEAM_WORKDIR === '/work' && params.launch?.model)) {
+       return { bot }
+     }
+     // The bot speaks first: its first-run rules turn this into a greeting. Made for workspaces, it then
 diff --git a/a/src/main/runtime/rpc/methods/bots-update.ts b/b/src/main/runtime/rpc/methods/bots-update.ts
-index 6167c45..6aa6319 100644
+index 6167c45..28931cb 100644
 --- a/a/src/main/runtime/rpc/methods/bots-update.ts
 +++ b/b/src/main/runtime/rpc/methods/bots-update.ts
-@@ -77,6 +77,10 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
+@@ -7,6 +7,7 @@ import { releaseHeldBotMail } from '../../../bots/bot-paused-mail'
+ import { InvalidArgumentError, type RpcContext } from '../core'
+ import { botShareScopeOf } from '../../../bots/team-share/bot-share-chats'
+ import { syncBotHomePermission } from '../../../bots/bot-home-permission-sync'
++import { runtimeBotChats } from '../../../bots/bot-chat-session'
+ import { relinkBotSkills } from '../../../bots/bot-skill-projects'
+ import {
+   getBotProjectDisabledSkills,
+@@ -26,6 +27,11 @@ import { telegramConnectorOn } from '../../../telegram/telegram-switch'
+ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
+   const u = params.updates
+   const isTeammate = Boolean(botShareScopeOf(context))
++  if (process.env.ORCA_TEAM_WORKDIR === '/work' && (u.launch !== undefined || u.agent !== undefined)) {
++    const refusal = 'Only the owner can change this Bot’s agent or model.'
++    ownerOnly(context, refusal)
++    if (isTeammate) throw new InvalidArgumentError(refusal)
++  }
+   if (u.slackMirror !== undefined) {
+     const refusal = 'Only the owner can change what posts to Slack'
+     ownerOnly(context, refusal)
+@@ -76,7 +82,11 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
+   }
    let projectChanged = false
    const prior: { setup: Pick<Bot, 'agent' | 'launch'> | null } = { setup: null }
-   const bot = await context.runtime.bots.update(params.botId, (current) => {
+-  const bot = await context.runtime.bots.update(params.botId, (current) => {
++  let bot = await context.runtime.bots.update(params.botId, (current) => {
 +    // BotController.update executes this callback inside its serialized mutation.
 +    if (params.expectedUpdatedAt !== undefined && current.updatedAt !== params.expectedUpdatedAt) {
 +      throw new InvalidArgumentError('Bot settings changed. Reload before saving.')
@@ -408,6 +995,25 @@ index 6167c45..6aa6319 100644
      prior.setup = { agent: current.agent, ...(current.launch ? { launch: current.launch } : {}) }
      const normalized = normalizeBotProjectUpdate(current.projectId, params.updates)
      projectChanged =
+@@ -98,6 +108,18 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
+   if (params.updates.permissionMode !== undefined) {
+     await syncBotHomePermission(context.runtime, bot.id)
+   }
++  if (
++    process.env.ORCA_TEAM_WORKDIR === '/work' &&
++    (u.agent !== undefined || u.launch !== undefined) &&
++    bot.chatSessionId &&
++    (prior.setup?.agent !== bot.agent || (bot.chatAgent && bot.chatAgent !== bot.agent))
++  ) {
++    // Finish the owner's confirmed switch under the native Home lock. Opening
++    // the old Home as the new provider would (correctly) fail teamExecutionAllowed.
++    // ensure() retains the old conversation in history and sends no message.
++    await runtimeBotChats(context.runtime).ensure(bot.id, 'owner')
++    bot = context.runtime.bots.list().find((entry) => entry.id === bot.id) ?? bot
++  }
+   if (params.updates.skillProjects !== undefined || params.updates.projectId !== undefined) {
+     // Replies after the links and caches change, so a `/` menu opened next lists them.
+     const repos = context.runtime.listRepos()
 diff --git a/a/src/main/runtime/rpc/methods/pairing/pairing.ts b/b/src/main/runtime/rpc/methods/pairing/pairing.ts
 index cbaade7..6a6285e 100644
 --- a/a/src/main/runtime/rpc/methods/pairing/pairing.ts
@@ -456,6 +1062,28 @@ index adf81c6..1d391b8 100644
          }))
        }
      }
+diff --git a/a/src/main/runtime/rpc/methods/structured-sessions/catalog/structured-agent-session-options-read.ts b/b/src/main/runtime/rpc/methods/structured-sessions/catalog/structured-agent-session-options-read.ts
+index 8926be3..7679d20 100644
+--- a/a/src/main/runtime/rpc/methods/structured-sessions/catalog/structured-agent-session-options-read.ts
++++ b/b/src/main/runtime/rpc/methods/structured-sessions/catalog/structured-agent-session-options-read.ts
+@@ -1,3 +1,4 @@
++import { teamListing } from '../../../server/team-admission'
+ import {
+   AGENT_SESSION_COHERENT_MODEL_CATALOG_CAPABILITY,
+   AGENT_SESSION_MODEL_CATALOG_PROGRESS_CAPABILITY
+@@ -213,7 +214,11 @@ export const STRUCTURED_AGENT_SESSION_OPTIONS_READ_METHODS = [
+             : await catalog.read(request)
+         return follows ? { ...result, listingInProgress: true } : result
+       }
+-      const listing = await read()
++      const listing: AgentSessionModelCatalogResult =
++        process.env.ORCA_TEAM_WORKDIR === '/work' && ['codex','claude','antigravity'].includes(params.agent)
++          ? { origin: 'probe', models: (await teamListing(params.agent)).models,
++              listingNamesConfiguredModel: true, fetchedAt: Date.now() }
++          : await read()
+       const own = record?.provider === params.agent ? record : null
+       // Preserve a reopened chat's own model even if unlisted; new-chat reads instead seed the next picker.
+       return !coherent &&
 diff --git a/a/src/main/runtime/rpc/mobile/mobile-socket-wiring.ts b/b/src/main/runtime/rpc/mobile/mobile-socket-wiring.ts
 index 2af408c..f570d2b 100644
 --- a/a/src/main/runtime/rpc/mobile/mobile-socket-wiring.ts
@@ -962,32 +1590,44 @@ index f1f48fc..8a6bf7d 100644
          this.deviceRegistry?.setOriginClientInstance(deviceId, id),
        onOfferCreated: (notification) => this.emitDesktopPairingNotification(notification)
 diff --git a/a/src/main/runtime/rpc/server/runtime-rpc-websocket-dispatch.ts b/b/src/main/runtime/rpc/server/runtime-rpc-websocket-dispatch.ts
-index 8bb3f48..1f36850 100644
+index 8bb3f48..5d9fcc5 100644
 --- a/a/src/main/runtime/rpc/server/runtime-rpc-websocket-dispatch.ts
 +++ b/b/src/main/runtime/rpc/server/runtime-rpc-websocket-dispatch.ts
-@@ -1,3 +1,6 @@
-+import { teamAdmits } from './team-admission'
+@@ -1,3 +1,7 @@
++import { teamAdmits, teamChoices } from './team-admission'
++import { teamBotModels } from '../../../../shared/team-models'
 +import { wrappedCallInPartsRequest } from './runtime-rpc-staged-replies'
 +import { isDirectRuntimeLinkSocket } from './pairing/verified-device-link'
  import type { WebSocket } from 'ws'
  import {
    botShareCallerScopeOf,
-@@ -137,6 +140,14 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcDeviceDispatch {
+@@ -137,6 +141,25 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcDeviceDispatch {
        reply(JSON.stringify(this.buildError(request.id, 'unauthorized', 'Device token mismatch')))
        return
      }
 +    // This distribution only serves personal runtime WebSockets. No relays or shares.
 +    const inner = wrappedCallInPartsRequest(request) ?? request
 +    if (!authenticatedSocket || !isDirectRuntimeLinkSocket(authenticatedSocket) ||
-+        process.env.ORCA_TEAM_WORKDIR !== '/work' || inner === 'invalid' ||
-+        !teamAdmits(inner, this.runtime.listRepos(), this.runtime.bots.list())) {
++        process.env.ORCA_TEAM_WORKDIR !== '/work' || inner === 'invalid') {
++      reply(JSON.stringify(this.buildError(request.id, 'forbidden', 'Unavailable on this workbench')))
++      return
++    }
++    const pick: any = inner.params
++    const requested = inner.method === 'bots.create' && pick?.launch ? pick.agent
++      : inner.method === 'bots.update' && pick?.updates?.launch
++        ? pick.updates.agent ?? this.runtime.bots.list().find(b => b.id === pick.botId)?.agent
++        : inner.method === 'agentSession.setTargetSelection' ? pick?.targetSelection?.agent : undefined
++    const models = inner.method === 'agentSession.setOption' && (pick?.key === 'model' || pick?.key === 'effort')
++      ? await teamChoices(['codex','claude','antigravity'])
++      : requested ? await teamChoices([requested]) : teamBotModels
++    if (!teamAdmits(inner, this.runtime.listRepos(), this.runtime.bots.list(), models)) {
 +      reply(JSON.stringify(this.buildError(request.id, 'forbidden', 'Unavailable on this workbench')))
 +      return
 +    }
      const share = authenticatedSocket?.device.botShare
      if (authenticatedSocket && share) {
        // A share socket is checked against its own store only, and gets none of a pairing's powers.
-@@ -212,6 +223,10 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcDeviceDispatch {
+@@ -212,6 +235,10 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcDeviceDispatch {
        reply(JSON.stringify(this.buildError(request.id, 'forbidden', 'unknown_tab_list_person')))
        return
      }
@@ -1000,17 +1640,61 @@ index 8bb3f48..1f36850 100644
      }
 diff --git a/b/src/main/runtime/rpc/server/team-admission.ts b/b/src/main/runtime/rpc/server/team-admission.ts
 new file mode 100644
-index 0000000..23e6bde
+index 0000000..471dfa9
 --- /dev/null
 +++ b/b/src/main/runtime/rpc/server/team-admission.ts
-@@ -0,0 +1,183 @@
-+import {teamSelectionAllowed} from '../../../../shared/team-models'
+@@ -0,0 +1,257 @@
++import { execFile } from 'node:child_process'
++import { promisify } from 'node:util'
++import { teamBotLaunchAllowed, teamBotModels, teamCloudRows, teamSelectionAllowed, type TeamBotModel, type TeamCloudModel } from '../../../../shared/team-models'
++import type { AgentSessionModelOption } from '../../../../shared/agent-session/options/model-catalog/agent-session-model-option'
++import { readTeamAgyListing } from '../../../antigravity/antigravity-model-listing'
 +import {teamExecutionAllowed} from '../../../bots/team-execution'
 +import type {Bot} from '../../../../shared/bot-types'
 +// Team personal distribution 1.4.310. Dispatch only in a dedicated, unshared, no-network
 +// personal container. Upstream schemas, device revisions & resource ownership still apply.
 +import { realpathSync } from 'node:fs'
 +import type { RpcRequest } from '../core'
++
++type TeamListing = { rows: TeamBotModel[]; models: AgentSessionModelOption[] }
++const reading = new Map<string, Promise<TeamListing>>()
++const levelLabel: Record<string,string> = {none:'None', minimal:'Minimal', low:'Low', medium:'Medium', high:'High',
++  xhigh:'Extra high', max:'Max', ultra:'Ultra', persistent:'Persistent'}
++// The private account service owns caching. Deduplicate only in-flight reads
++// here, so an account switch can neither retain nor validate a stale choice.
++export async function teamListing(agent: string): Promise<TeamListing> {
++  if (process.env.ORCA_TEAM_WORKDIR !== '/work') return {rows:[],models:[]}
++  if (agent === 'antigravity') return readTeamAgyListing()
++  if (agent !== 'codex' && agent !== 'claude') return {rows:[],models:[]}
++  const current = reading.get(agent)
++  if (current) return current
++  const task = (async (): Promise<TeamListing> => {
++    let source: TeamCloudModel[] = []
++    let cloud: TeamBotModel[] = []
++    try {
++      const {stdout} = await promisify(execFile)('/server/bin/' + agent, ['--team-models'],
++        {encoding:'utf8', timeout:25500, maxBuffer:65536})
++      const data = JSON.parse(stdout)
++      cloud = teamCloudRows(agent, data)
++      source = data
++    } catch { /* A failed cloud listing must not hide installed Qwen. */ }
++    const rows = [...teamBotModels.filter(r => r.agent === agent), ...cloud]
++    const models = rows.map(r => ({
++      id:r.id, label:r.label,
++      isDefault:agent === 'codex' ? r.engine === 'qwen' : (source.find(m => m.isDefault)?.modelId ?? rows[0]?.id) === r.id,
++      ...(r.defaultEffort ? {defaultEffort:r.defaultEffort} : {}),
++      declaredDefaultEffort:r.defaultEffort,
++      efforts:r.efforts.map(value => ({value, label:levelLabel[value] ?? value}))
++    }))
++    return {models,rows}
++  })().finally(()=>reading.delete(agent))
++  reading.set(agent,task)
++  return task
++}
++export async function teamChoices(agents: readonly string[]) {
++  const sources = ['codex','claude','antigravity'].filter(a => agents.includes(a))
++  return (await Promise.all(sources.map(teamListing))).flatMap(listing => listing.rows)
++}
 +export const teamMethods = new Set(
 +  `
 +status.get pairing.registerDeviceKey runtime.clientCapabilities.update runtime.clientEvents.subscribe
@@ -1062,10 +1746,33 @@ index 0000000..23e6bde
 +  }
 +}
 +const agent = (a: unknown) => ['codex', 'claude', 'antigravity'].includes(String(a))
++// A typed purpose is the only seed the plain New Bot form needs. The native
++// BotCreate schema still enforces the length limit and handles the write.
++function typedPurpose(seed: unknown) {
++  return (
++    typeof seed === 'object' && seed !== null && !Array.isArray(seed) &&
++    Object.keys(seed).length === 1 && 'purpose' in seed &&
++    typeof seed.purpose === 'string' && seed.purpose.trim().length > 0
++  )
++}
++
++function teamBotSetupChange(p: any, bots: readonly Bot[], models: typeof teamBotModels) {
++  const u = p.updates
++  const bot = bots.find((b) => b.id === p.botId)
++  if (!bot || bot.updatedAt !== p.expectedUpdatedAt) return false
++  if (!Object.keys(u).every((key) => ['agent', 'launch', 'permissionMode'].includes(key)))
++    return false
++  const next = u.agent === undefined ? bot.agent : u.agent
++  if (!agent(next) || (u.permissionMode !== undefined && u.permissionMode !== 'ask')) return false
++  if (next === 'claude' && (u.permissionMode ?? bot.permissionMode) !== 'ask') return false
++  // Never carry a previous provider's launch into a different agent.
++  return u.launch === null || teamBotLaunchAllowed(next, u.launch, models)
++}
 +export function teamAdmits(
 +  request: RpcRequest,
 +  repos: readonly { path: string; id: string }[],
-+  bots: readonly Bot[]
++  bots: readonly Bot[],
++  models = teamBotModels
 +) {
 +  const { method: m } = request
 +  const p: any = request.params ?? {}
@@ -1084,7 +1791,7 @@ index 0000000..23e6bde
 +    return false
 +  try { if(!teamExecutionAllowed(m,p,bots))return false }catch{return false}
 +  if (m === 'agentSession.setOption' || m === 'agentSession.setTargetSelection')
-+    return teamSelectionAllowed(m, p)
++    return teamSelectionAllowed(m, p, models)
 +  if (m === 'files.browseServerDir') return inside(p.path)
 +  if (m === 'repo.create')
 +    return inside(p.parentPath) && name(p.name) && ['git', 'folder'].includes(p.kind)
@@ -1117,6 +1824,10 @@ index 0000000..23e6bde
 +    return (
 +      agent(p.agent) &&
 +      (p.agent !== 'claude' || p.permissionMode === 'ask') &&
++      (p.seed === undefined || typedPurpose(p.seed)) &&
++      (p.launch === undefined ||
++        ((p.permissionMode === undefined || p.permissionMode === 'ask') &&
++          teamBotLaunchAllowed(p.agent, p.launch, models))) &&
 +      Object.keys(p).every((k) =>
 +        [
 +          'name',
@@ -1125,10 +1836,13 @@ index 0000000..23e6bde
 +          'avatar',
 +          'avatarColor',
 +          'avatarOutfit',
++          'seed',
 +          'launch'
 +        ].includes(k)
 +      )
 +    )
++  if (m === 'bots.update' && (p.updates?.launch !== undefined || p.updates?.agent !== undefined))
++    return Number.isSafeInteger(p.expectedUpdatedAt) && teamBotSetupChange(p, bots, models)
 +  if (m === 'bots.update')
 +    return (
 +      !!p.updates &&
@@ -1236,6 +1950,82 @@ index ebb854f..78af875 100644
            (agent) => agentPickerChoiceSeeds(agent, defaults),
            getAgentLabel,
            model.defaultTuiAgent
+diff --git a/a/src/renderer/src/components/bots/BotAgentLaunchPicker.tsx b/b/src/renderer/src/components/bots/BotAgentLaunchPicker.tsx
+index 5962337..17edb0d 100644
+--- a/a/src/renderer/src/components/bots/BotAgentLaunchPicker.tsx
++++ b/b/src/renderer/src/components/bots/BotAgentLaunchPicker.tsx
+@@ -29,6 +29,7 @@ import {
+ } from '../../../../shared/execution-host/execution-host'
+ import { keptSetupCatalog } from '../../../../shared/agent-launch/picker/agent-launch-kept-setup-catalog'
+ import { botLaunchFromChoices, type BotLaunch } from '../../../../shared/bots/bot-launch'
++import { parseAntigravityLevelModelId } from '../../../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-antigravity'
+ import {
+   botDefaultPermissionBadgeLabel,
+   botKeptDefaultPermission
+@@ -144,9 +145,12 @@ function useBotAgentPickerEntries(
+       if (previous && previous.signature === signature) {
+         return previous.entry
+       }
++      const catalog = keptSetupCatalog(entry.agent, entry.catalog)
++      // The paired host now returns only this agent's subscription catalog.
++      const teamCatalog = catalog
+       const projected: AgentPickerEntry = {
+         ...entry,
+-        catalog: keptSetupCatalog(entry.agent, entry.catalog),
++        catalog: teamCatalog,
+         surfaces: ['chat'],
+         defaultSurface: 'chat',
+         // A bot's chats take no terminal Arguments, so none may set or hide a choice here.
+@@ -158,6 +162,14 @@ function useBotAgentPickerEntries(
+             }
+           : {}
+       }
++      // Mobile saves the exact agy slug. The native desktop picker works in
++      // families, including families whose names also exist in Claude Code.
++      const saved = own && setup.launch?.model
++      const part = saved && entry.agent === 'antigravity' && document.querySelector('meta[name=team-release]')
++        ? parseAntigravityLevelModelId(saved) : null
++      const family = part && teamCatalog.origin !== 'unknown' &&
++        teamCatalog.models.some(m => m.id === part.family && m.efforts.some(e => e.value === part.level))
++        ? part : null
+       const projection: Projection = {
+         signature,
+         entry: projected,
+@@ -165,8 +177,8 @@ function useBotAgentPickerEntries(
+           agent: entry.agent,
+           surface: 'chat',
+           choices: {
+-            ...(own && setup.launch?.model ? { model: setup.launch.model } : {}),
+-            options: own ? { ...setup.launch?.options } : {},
++            ...(saved ? { model: family?.family ?? saved } : {}),
++            options: own ? { ...(family ? { effort: family.level } : {}), ...setup.launch?.options } : {},
+             ...(permissionMode ? { permissionMode } : {})
+           }
+         }
+@@ -329,12 +341,21 @@ function BotAgentLaunchPickerInner({
+   // A kept setup reseeds the panel's drafts from what the bot now has.
+   const scope = useAgentPickerDraftScope(JSON.stringify(value))
+   const onPick = useCallback<ComponentProps<typeof AgentLaunchPicker>['onPick']>(
+-    (agent, draft, _entry, _surface, permissionPicked) => {
++    (agent, draft, entry, _surface, permissionPicked) => {
+       if (!isBotAgent(agent)) {
+         return
+       }
+       if (draft) {
+-        onChange(botAgentSetupFromDraft(agent, draft), permissionPicked)
++        const setup = botAgentSetupFromDraft(agent, draft)
++        const level = setup.launch?.options?.effort
++        // Upstream permits an effort-only draft. Bind it to the model shown
++        // in this picker so the Team host can validate the exact pair.
++        if (level && !setup.launch?.model && document.querySelector('meta[name=team-release]')) {
++          const state = entry && agentLaunchSetupState(entry, draft)
++          const id = state?.currentModel ?? state?.models.find(model => model.isDefault)?.id
++          if (id && setup.launch) setup.launch.model = id
++        }
++        onChange(setup, permissionPicked)
+       } else if (agent !== value.agent) {
+         // Another agent's row: its own defaults, and the bot's permission where it offers it.
+         const permissionMode = permissionOn(agent, carried)
 diff --git a/a/src/renderer/src/components/settings/accounts/AccountsPane.tsx b/b/src/renderer/src/components/settings/accounts/AccountsPane.tsx
 index 390cdcf..289c682 100644
 --- a/a/src/renderer/src/components/settings/accounts/AccountsPane.tsx
@@ -1396,10 +2186,10 @@ index 75573d4..f578d07 100644
        this.scheduleReconnect()
 diff --git a/b/src/renderer/src/web/team-call.ts b/b/src/renderer/src/web/team-call.ts
 new file mode 100644
-index 0000000..7d69d9e
+index 0000000..5a7e7da
 --- /dev/null
 +++ b/b/src/renderer/src/web/team-call.ts
-@@ -0,0 +1,259 @@
+@@ -0,0 +1,288 @@
 +// Shared by the official Web preload and the Expo bridge. No message bodies or credentials in storage.
 +import { prepareTeamText } from './team-tools'
 +type Call = (method: string, params?: any, options?: any) => Promise<any>
@@ -1410,6 +2200,28 @@ index 0000000..7d69d9e
 +  error: { code: 'forbidden', message }
 +})
 +let known = new Map<string, any>()
++// The native picker publishes an optimistic agent change before the host
++// finishes switching Home. Chain edits from this picker to the exact reply
++// for this Bot. Never refetch a newer version to overwrite another device.
++const savingSetup = new Map<string, Promise<any>>()
++async function saveBot(raw: Call, p: any, opts: any, bot: any) {
++  if (!bot || bot.shareViewer) return stop('请由所有者刷新后编辑。')
++  if (
++    (p.updates.launch !== undefined || p.updates.agent !== undefined) &&
++    (p.updates.agent ?? bot.agent) === 'claude' &&
++    bot.permissionMode !== 'ask' && p.updates.permissionMode === undefined
++  ) {
++    p = { ...p, updates: { ...p.updates, permissionMode: 'ask' } }
++  }
++  if (p.updates.permissionMode !== undefined) {
++    if (p.updates.permissionMode !== 'ask') return stop('仅支持按需确认。')
++    if (!confirm('将「' + bot.name + '」永久保存为按需确认？'))
++      return stop('已取消，权限未改变。')
++  }
++  const r = await raw('bots.update', { ...p, expectedUpdatedAt: p.expectedUpdatedAt ?? bot.updatedAt }, opts)
++  if (r.ok) known.set(bot.id, r.result.bot)
++  return r
++}
 +const tell = (s: string) => window.dispatchEvent(new CustomEvent('team-notice', { detail: s }))
 +function note(key: string, record: any) {
 +  sessionStorage.setItem(key, JSON.stringify(record))
@@ -1471,25 +2283,32 @@ index 0000000..7d69d9e
 +  if (method === 'bots.update') {
 +    const bot = known.get(p.botId)
 +    if (!bot || bot.shareViewer) return stop('请由所有者刷新后编辑。')
-+    if (p.updates.permissionMode !== undefined) {
-+      if (p.updates.permissionMode !== 'ask') return stop('仅支持按需确认。')
-+      if (!confirm('将「' + bot.name + '」永久保存为按需确认？'))
-+        return stop('已取消，权限未改变。')
++    if (p.expectedUpdatedAt !== undefined ||
++        (p.updates.agent === undefined && p.updates.launch === undefined) ||
++        !Object.keys(p.updates).every(k => k === 'launch' || k === 'agent')) {
++      return saveBot(raw, p, opts, bot)
 +    }
-+    const r = await raw(
-+      method,
-+      { ...p, expectedUpdatedAt: p.expectedUpdatedAt ?? bot.updatedAt },
-+      opts
-+    )
-+    if (r.ok) known.set(bot.id, r.result.bot)
-+    return r
++    const previous = savingSetup.get(bot.id)
++    const edit = previous ? previous.then(reply => {
++      const saved = reply.ok && reply.result?.bot
++      if (saved?.id !== bot.id || !Number.isSafeInteger(saved.updatedAt) ||
++          !known.has(bot.id) || known.get(bot.id)?.shareViewer)
++        return stop('上次设置未确认，请刷新后再修改。')
++      return saveBot(raw, p, opts, saved)
++    }) : saveBot(raw, p, opts, bot)
++    savingSetup.set(bot.id, edit)
++    try {
++      return await edit
++    } finally {
++      if (savingSetup.get(bot.id) === edit) savingSetup.delete(bot.id)
++    }
 +  }
 +  const owner = await confirmBotMode(raw, method, p)
 +  if (owner?.denied) return stop(owner.denied)
 +  if (owner?.saved) {
 +    tell('已保存按需确认，正在提交原操作…')
 +    try {
-+      const response = await perform(raw, method, p, opts)
++      const response = await perform(raw, method, p, opts, owner.bot)
 +      const accepted =
 +        response.ok && response.result?.ok !== false && response.result?.retried !== false
 +      tell(accepted ? '权限已保存，原请求已受理。' : '权限已保存，原操作未启动，请核对会话权限。')
@@ -1499,7 +2318,7 @@ index 0000000..7d69d9e
 +      throw error
 +    }
 +  }
-+  const response = await perform(raw, method, p, opts)
++  const response = await perform(raw, method, p, opts, owner?.bot)
 +  if (response.error?.code === 'forbidden' && owner?.checked)
 +    tell('当前会话未获授权，请核对 Bot 和会话权限。')
 +  return response
@@ -1526,7 +2345,7 @@ index 0000000..7d69d9e
 +  raw: Call,
 +  method: string,
 +  p: any
-+): Promise<{ denied?: string; saved?: boolean; checked?: boolean } | undefined> {
++): Promise<{ denied?: string; saved?: boolean; checked?: boolean; bot?: any } | undefined> {
 +  const direct = botStarts.has(method)
 +  if (!direct && !sessionStarts.has(method)) return
 +  const list = await raw('bots.list')
@@ -1540,7 +2359,7 @@ index 0000000..7d69d9e
 +  )
 +  if (!b && !direct) return
 +  if (!b || b.shareViewer) return { denied: '请由所有者操作。' }
-+  if (b.agent !== 'claude' || b.permissionMode === 'ask') return { checked: true }
++  if (b.agent !== 'claude' || b.permissionMode === 'ask') return { checked: true, bot: b }
 +  if (deciding.has(b.id)) return { denied: '权限变更正在确认中。' }
 +  deciding.add(b.id)
 +  try {
@@ -1567,13 +2386,13 @@ index 0000000..7d69d9e
 +      return { denied: '保存失败或版本冲突。' }
 +    }
 +    known.set(b.id, save.result.bot)
-+    return { saved: true }
++    return { saved: true, bot: save.result.bot }
 +  } finally {
 +    deciding.delete(b.id)
 +  }
 +}
 +
-+async function perform(raw: Call, method: string, p: any, opts?: any) {
++async function perform(raw: Call, method: string, p: any, opts?: any, bot?: any) {
 +  if (method === 'repo.defaultCreateParent')
 +    return { ok: true, id: crypto.randomUUID(), result: { parentPath: '/work' } }
 +  if (method === 'files.browseServerDir' && (!p?.path || p.path === '~' || p.path === '/'))
@@ -1640,7 +2459,7 @@ index 0000000..7d69d9e
 +    return stop('请求已提交，请先核对原会话。')
 +  }
 +  const worktree = method === 'worktree.create' ? p : undefined
-+  const turn = await prepareTeamText(raw, method, p).catch(() => ({
++  const turn = await prepareTeamText(raw, method, p, bot).catch(() => ({
 +    error: '暂时无法连接工作台工具，请检查会话和网络。', cancel: undefined
 +  }))
 +  if (turn?.error) {
@@ -2035,19 +2854,15 @@ index 0000000..3fb687a
 +}
 diff --git a/b/src/renderer/src/web/team-tools.ts b/b/src/renderer/src/web/team-tools.ts
 new file mode 100644
-index 0000000..96bfb67
+index 0000000..fbe03ac
 --- /dev/null
 +++ b/b/src/renderer/src/web/team-tools.ts
-@@ -0,0 +1,53 @@
+@@ -0,0 +1,69 @@
 +// Both WebRoot and the Expo host pass their normal user mutations here.
 +// A model probe, a Bot kickoff, a terminal and a reconnect cannot buy a turn.
++import { teamBotModel, teamBotModels, teamEffort, teamLaunch, type TeamBotModel } from '../../../shared/team-models'
 +type Call = (method: string, params?: any, options?: any) => Promise<any>
 +type Agent = 'claude' | 'antigravity' | 'codex'
-+const engines: Record<string, string> = {
-+  'claude-sonnet-5-5': 'claude',
-+  'gemini-4-neon-high': 'agy',
-+  'gpt-6.2-sol': 'codex'
-+}
 +const release = () => document.querySelector<HTMLMetaElement>('meta[name=team-release]')?.content
 +async function change(action: string, body: object) {
 +  const response = await fetch('/team/turn', {
@@ -2058,37 +2873,57 @@ index 0000000..96bfb67
 +  return response.status
 +}
 +
-+export async function prepareTeamText(raw: Call, method: string, params: any) {
++export async function prepareTeamText(raw: Call, method: string, params: any, bot?: any) {
 +  const msg = method === 'agentSession.create' ? params.firstMessage
 +    : method === 'agentSession.send' ? params : null
 +  if (!msg?.body || !release()) return
 +  const session = params.envelope?.sessionId
 +  const op = params.envelope?.clientOperationId
 +  const pick = params.targetSelection
-+  let agent: Agent = pick?.agent ?? params.agent ?? params.optionsAgent
-+  let model = pick?.options?.model ?? msg.selection?.model ?? params.options?.model
++  let agent: Agent = pick?.agent ?? params.agent ?? params.optionsAgent ?? bot?.agent
++  const selected = pick?.options ?? msg.selection ?? params.options
++  const launch = bot?.agent === agent ? bot?.launch : undefined
++  let model = selected?.model ?? launch?.model
++  let effort = selected?.effort ?? (model === launch?.model ? launch?.options?.effort : undefined)
 +  if (!agent) {
 +    const tabs = (await raw('session.tabs.listAll', {})).result?.snapshots ?? []
 +    agent = tabs.flatMap((s: any) => s.tabs).find((t: any) =>
 +      t.type === 'agent-session' && t.sessionId === session)?.agent
 +  }
-+  if (!model && !pick && method === 'agentSession.send' && !['claude', 'antigravity'].includes(agent)) {
++  if (!pick && method === 'agentSession.send' && (!model || (!effort && !launch?.model))) {
 +    const read = await raw('agentSession.options', { sessionId: session })
-+    model = read.result?.current?.model
++    const current = read.result?.current
++    model ??= current?.model
++    if (model === current?.model) effort ??= current?.effort
 +  }
-+  const engine = agent === 'claude' ? 'claude' : agent === 'antigravity' ? 'agy'
-+    : Object.hasOwn(engines, model) ? engines[model] : null
++  let rows = teamBotModels
++  if (agent !== 'codex' || (model && model !== 'default' && !teamBotModel(model, teamBotModels, agent))) {
++    const answer = await raw('bots.agentChoices', {})
++    const listed: TeamBotModel[] | undefined = answer.ok ? answer.result?.teamCatalog : undefined
++    if (!Array.isArray(listed) || !listed.length)
++      return { error: '暂时无法读取订阅模型，请重新打开设置或联系管理员。' }
++    rows = listed
++  }
++  if (!model || model === 'default') model = rows.find((m) => m.agent === agent)?.id
++  const row = teamBotModel(model, rows, agent)
++  if (!row) return { error: '当前订阅不提供此模型，请重新选择。' }
++  const engine = row.engine
 +  // Local Codex/Qwen keeps the unmodified native path.
-+  if (!engine) return
++  if (engine === 'qwen') return
++  const resolved = teamEffort(row, model, effort)
++  if (effort != null && resolved !== effort)
++    return { error: '该模型不支持所选思考强度，请重新选择。' }
++  if (engine === 'agy') model = teamLaunch(row, resolved).model
 +  const { role, blocks, skills } = msg.body
 +  if (!session || !op || role !== 'user' || skills?.length || !Array.isArray(blocks) ||
 +      !blocks.length || blocks.some((b: any) => b.type !== 'text' || typeof b.text !== 'string'))
 +    return { error: '云端工具只接收输入的文字。请移除附件与技能，或改用本地 Qwen。' }
 +  const text = blocks.map(b => b.text).join('\n').replaceAll('\r\n', '\n').trim()
 +  if (!text || text.length > 4000) return { error: '云端文字对话每次限 1 至 4000 字符。' }
-+  const status = await change('prepare', { session, op, engine, text })
++  const status = await change('prepare', { session, op, engine, model, effort: resolved, text })
 +  if (status !== 204)
-+    return { error: status === 428 ? '当前服务未连接订阅，请联系公司管理员或选择本地 Qwen。' : status === 409 || status === 429
++    return { error: status === 422 ? '模型或思考强度不可用，请重新选择。'
++      : status === 428 ? '当前服务未连接订阅，请联系公司管理员或选择本地 Qwen。' : status === 409 || status === 429
 +      ? '工具请求正在处理或已提交，请先查看原会话。' : '无法确认工具权限，请从团队门户重新打开工作台。' }
 +  return { cancel: () => change('cancel', { session, op }).catch(() => {}) }
 +}
@@ -2180,26 +3015,108 @@ index fc3ca17..d634faa 100644
    'plugins.catalogRemove': PluginCatalogRemoveParams,
 diff --git a/b/src/shared/team-models.ts b/b/src/shared/team-models.ts
 new file mode 100644
-index 0000000..8bcafd0
+index 0000000..d4afb4f
 --- /dev/null
 +++ b/b/src/shared/team-models.ts
-@@ -0,0 +1,19 @@
-+// Scope Team's model and provider pickers to the installed text transports.
-+// Full upstream mutations still validate workspace, record, fence and payload.
-+const codex = new Set(['qwen4-35b-a3b-uncensored-fp8', 'gpt-6.2-sol',
-+  'claude-sonnet-5-5', 'gemini-4-neon-high'])
-+export function teamSelectionAllowed(method: string, params: any) {
+@@ -0,0 +1,101 @@
++// Only the local model is fixed. Subscription choices are read from the paired host.
++export type TeamBotModel = {
++  agent: 'codex' | 'claude' | 'antigravity'
++  engine: 'qwen' | 'codex' | 'claude' | 'agy'
++  family?: string
++  id: string
++  label: string
++  efforts: readonly string[]
++  defaultEffort: string | null
++  variants: Readonly<Record<string, string>>
++}
++// BEGIN TEAM CATALOG (scripts/sync-bot-models.py)
++export const teamBotModels: readonly TeamBotModel[] = [
++  {"agent": "codex", "engine": "qwen", "id": "qwen4-35b-a3b-uncensored-fp8", "label": "Qwen4 35B · 本地", "efforts": ["none", "high"], "defaultEffort": "none", "variants": {}},
++]
++// END TEAM CATALOG
++
++export type TeamCloudModel = {
++  modelId: string
++  name: string
++  efforts: string[]
++  defaultEffort: string | null
++  isDefault: boolean
++}
++export function teamCloudRows(engine: 'claude' | 'codex', choices: TeamCloudModel[]): TeamBotModel[] {
++  if (!Array.isArray(choices) || choices.length > 128) return []
++  const prefix = engine === 'claude' ? 'Claude Code · ' : 'Codex · '
++  const valid = engine === 'claude' ? /^claude-/ : /^(?:gpt-|codex-|o[0-9])/
++  return choices.flatMap(({ modelId, name, efforts, defaultEffort }) => {
++    if (!valid.test(modelId) || !/^[a-z0-9][a-z0-9._-]{1,117}(?:\[\d+[km]\])?$/.test(modelId) ||
++        typeof name !== 'string' || !name || name.length > 128 ||
++        !Array.isArray(efforts) || efforts.length > 16 || efforts.some(e => !/^[a-z][a-z0-9_-]{0,25}$/.test(e)) ||
++        (efforts.length ? !defaultEffort || !efforts.includes(defaultEffort) : defaultEffort !== null)) return []
++    return [{agent:engine, engine, id:modelId, label:prefix + name, efforts, defaultEffort, variants:{}}]
++  })
++}
++
++const names: Record<string, string> = {
++  none: '关闭', minimal: '最低', low: '低', medium: '中', high: '高', xhigh: '很高',
++  max: '最高', ultra: '超高', persistent: '持续'
++}
++
++export function teamBotModel(id?: string, rows = teamBotModels, agent?: unknown) {
++  if (!id) return undefined
++  // agy can list the same Claude family ID as the native Claude client.
++  return rows.find((m) => (!agent || m.agent === agent) &&
++    (m.id === id || m.family === id || Object.values(m.variants).includes(id)))
++}
++export function teamBotModelName(id: string, rows = teamBotModels) {
++  return teamBotModel(id, rows)?.label.replace(/^(Claude Code|Codex|agy) · /, '') ?? id
++}
++export function teamEffortLabel(row: TeamBotModel, level?: string | null) {
++  if (!level) return '模型默认'
++  if (row.engine === 'qwen') return level === 'high' ? '开启' : '关闭'
++  return names[level] ?? level
++}
++export function teamEffort(row: TeamBotModel, id?: string, value?: string) {
++  const variant = Object.entries(row.variants).find(([, model]) => model === id)?.[0]
++  return variant ?? (value && row.efforts.includes(value) ? value : row.defaultEffort)
++}
++export function teamLaunch(row: TeamBotModel, value?: string | null) {
++  const level = value && row.efforts.includes(value) ? value : row.defaultEffort
++  if (!level) return { model: row.id }
++  // Antigravity encodes the effort in the model id. Adding an independent
++  // option to such an id is explicitly disallowed by the upstream picker.
++  return row.variants[level]
++    ? { model: row.variants[level] }
++    : { model: row.id, options: { effort: level } }
++}
++function validOptions(agent: unknown, model: unknown, effort: unknown, rows: readonly TeamBotModel[]) {
++  if (typeof model !== 'string') return false
++  const row = teamBotModel(model, rows, agent)
++  if (!row) return false
++  return effort === undefined || (typeof effort === 'string' && row.efforts.includes(effort) &&
++    (!row.variants[effort] || model === row.family || model === row.variants[effort]))
++}
++export function teamBotLaunchAllowed(agent: unknown, launch: unknown, rows = teamBotModels) {
++  if (!launch || typeof launch !== 'object' || Array.isArray(launch) || !('model' in launch) ||
++      Object.keys(launch).some((k) => k !== 'model' && k !== 'options')) return false
++  if (!('options' in launch)) return validOptions(agent, launch.model, undefined, rows)
++  const opts = launch.options
++  return !!opts && typeof opts === 'object' && !Array.isArray(opts) &&
++    Object.keys(opts).length === 1 && 'effort' in opts && typeof opts.effort === 'string' &&
++    validOptions(agent, launch.model, opts.effort, rows)
++}
++export function teamSelectionAllowed(method: string, params: any, rows = teamBotModels) {
 +  if (!params?.envelope || typeof params.envelope.sessionId !== 'string') return false
 +  if (method === 'agentSession.setOption')
-+    return params.key === 'model' && codex.has(params.value)
++    return (params.key === 'model' && !!teamBotModel(params.value, rows)) ||
++      (params.key === 'effort' && rows.some((m) => m.efforts.includes(params.value)))
 +  if (method !== 'agentSession.setTargetSelection') return false
 +  const t = params.targetSelection
 +  if (t === null) return true
 +  if (!t || !['claude', 'codex', 'antigravity'].includes(t.agent)) return false
 +  if (t.permissionMode !== undefined && t.permissionMode !== 'ask' && t.permissionMode !== 'own') return false
 +  if (t.options === undefined) return true
-+  if (!t.options || Object.keys(t.options).some(k => k !== 'model')) return false
-+  const model = t.options.model
-+  return model === undefined || (t.agent === 'codex' ? codex.has(model) :
-+    model === (t.agent === 'claude' ? 'claude-sonnet-5-5' : 'gemini-4-neon-high'))
++  if (!t.options || typeof t.options !== 'object' || Array.isArray(t.options) ||
++      Object.keys(t.options).some((k) => k !== 'model' && k !== 'effort')) return false
++  if (t.options.model === undefined) return t.options.effort === undefined
++  return validOptions(t.agent, t.options.model, t.options.effort, rows)
 +}

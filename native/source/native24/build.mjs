@@ -12,7 +12,7 @@ const base = root + "/out/mobile-web/";
 const { assets, buildId, routes, desktopVersion } = require(base + "manifest.json");
 if (
   desktopVersion !== "1.4.310" ||
-  buildId !== "3ac9548c23efb532815bddb4e2998d6bd361edf088cb6aa3ef0675ac800ccc8c"
+  buildId !== "52601b4008256504694d732f78f660855909e9303faa152639fa96350590b4ed"
 )
   throw Error("Unexpected bundle");
 for (const a of assets) {

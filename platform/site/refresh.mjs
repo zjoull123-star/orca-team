@@ -4,7 +4,7 @@ import {spawnSync} from 'node:child_process'
 import {localPersonalRuntime} from './release/program/services/runtime-manager/personal-local.mjs'
 import {reconcileWorkbenchOffer} from './release/program/services/team-api/postgres/workbench-worker.mjs'
 import {openWorkbenchWorkerPool,requestTransaction} from './release/program/services/team-api/postgres/pool.mjs'
-const art='0.1.0+97bdd03e3878'
+const art='0.1.0+689585053a73'
 const checked=ok=>{if(!ok)throw Error('Runtime preflight refused')}
 const gen=JSON.parse(readFileSync('conf/directory-binding.json')).generation
 const adapter=localPersonalRuntime({controlSocket:resolve('state/native/control/controller.sock'),links:resolve('state/native/links')})

@@ -1,0 +1,48 @@
+{
+  "qwen": [
+    {
+      "id": "qwen4-35b-a3b-uncensored-fp8",
+      "name": "Qwen4 35B · 本地",
+      "efforts": [
+        "none",
+        "high"
+      ]
+    }
+  ],
+  "codex": [
+    {
+      "id": "gpt-6.2-sol",
+      "name": "GPT-6.2 Sol",
+      "efforts": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max",
+        "ultra"
+      ]
+    }
+  ],
+  "claude": [
+    {
+      "id": "claude-sonnet-5-5",
+      "name": "Sonnet 5.5",
+      "efforts": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ]
+    }
+  ],
+  "agy": [
+    {
+      "id": "gemini-4-neon-high",
+      "name": "Gemini 4 Neon",
+      "efforts": [
+        "high"
+      ]
+    }
+  ]
+}

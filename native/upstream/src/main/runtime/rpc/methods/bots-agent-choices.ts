@@ -16,6 +16,7 @@ import {
   type BotNewChatAgent
 } from '../../../../shared/bots/bot-agent-choices'
 import type { BotAgent } from '../../../../shared/bot-types'
+import { teamChoices } from '../server/team-admission'
 import { SHARE_SCOPED } from '../../../../shared/bots/bot-share-rpc-methods'
 import { botShareScopedView } from '../../../bots/team-share/bot-share-scoped-view'
 import { nativeChatPreferenceFor } from '../../../../shared/agent-launch/choices/structured-native-chat-launch-route'
@@ -143,7 +144,19 @@ export const BOT_AGENT_CHOICES_METHOD = defineMethod({
     }
     const { runtime } = context
     if (proposedName === undefined) {
-      return hostBotAgentChoices(runtime)
+      const choices = await hostBotAgentChoices(runtime)
+      if (process.env.ORCA_TEAM_WORKDIR !== '/work') return choices
+      // Team installs its transports with the workbench. An upstream
+      // install prompt is not a runnable Bot provider.
+      const available = await teamChoices(choices.agents.filter(agent => !choices.unavailable[agent]))
+      const agents = choices.agents.filter((agent) => available.some((m) => m.agent === agent))
+      return {
+        ...choices,
+        agents,
+        defaultAgent: newBotAgent(agents, choices.defaultAgent),
+        teamModels: available.map((row) => row.id),
+        teamCatalog: available
+      }
     }
     const wanted = proposedName.toLowerCase()
     const offer = {

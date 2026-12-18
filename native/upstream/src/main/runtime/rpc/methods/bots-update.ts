@@ -7,6 +7,7 @@ import { releaseHeldBotMail } from '../../../bots/bot-paused-mail'
 import { InvalidArgumentError, type RpcContext } from '../core'
 import { botShareScopeOf } from '../../../bots/team-share/bot-share-chats'
 import { syncBotHomePermission } from '../../../bots/bot-home-permission-sync'
+import { runtimeBotChats } from '../../../bots/bot-chat-session'
 import { relinkBotSkills } from '../../../bots/bot-skill-projects'
 import {
   getBotProjectDisabledSkills,
@@ -26,6 +27,11 @@ import { telegramConnectorOn } from '../../../telegram/telegram-switch'
 export async function updateBot(params: BotUpdateParams, context: RpcContext) {
   const u = params.updates
   const isTeammate = Boolean(botShareScopeOf(context))
+  if (process.env.ORCA_TEAM_WORKDIR === '/work' && (u.launch !== undefined || u.agent !== undefined)) {
+    const refusal = 'Only the owner can change this Bot’s agent or model.'
+    ownerOnly(context, refusal)
+    if (isTeammate) throw new InvalidArgumentError(refusal)
+  }
   if (u.slackMirror !== undefined) {
     const refusal = 'Only the owner can change what posts to Slack'
     ownerOnly(context, refusal)
@@ -76,7 +82,7 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
   }
   let projectChanged = false
   const prior: { setup: Pick<Bot, 'agent' | 'launch'> | null } = { setup: null }
-  const bot = await context.runtime.bots.update(params.botId, (current) => {
+  let bot = await context.runtime.bots.update(params.botId, (current) => {
     // BotController.update executes this callback inside its serialized mutation.
     if (params.expectedUpdatedAt !== undefined && current.updatedAt !== params.expectedUpdatedAt) {
       throw new InvalidArgumentError('Bot settings changed. Reload before saving.')
@@ -101,6 +107,18 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
   }
   if (params.updates.permissionMode !== undefined) {
     await syncBotHomePermission(context.runtime, bot.id)
+  }
+  if (
+    process.env.ORCA_TEAM_WORKDIR === '/work' &&
+    (u.agent !== undefined || u.launch !== undefined) &&
+    bot.chatSessionId &&
+    (prior.setup?.agent !== bot.agent || (bot.chatAgent && bot.chatAgent !== bot.agent))
+  ) {
+    // Finish the owner's confirmed switch under the native Home lock. Opening
+    // the old Home as the new provider would (correctly) fail teamExecutionAllowed.
+    // ensure() retains the old conversation in history and sends no message.
+    await runtimeBotChats(context.runtime).ensure(bot.id, 'owner')
+    bot = context.runtime.bots.list().find((entry) => entry.id === bot.id) ?? bot
   }
   if (params.updates.skillProjects !== undefined || params.updates.projectId !== undefined) {
     // Replies after the links and caches change, so a `/` menu opened next lists them.

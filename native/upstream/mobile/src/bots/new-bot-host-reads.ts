@@ -6,6 +6,7 @@ import {
   type BotOfferReadEntry
 } from '../../../src/shared/bots/bot-offer-agent-read-cache'
 import type { BotNewChatAgent } from '../../../src/shared/bots/bot-agent-choices'
+import { type TeamBotModel } from '../../../src/shared/team-models'
 import {
   BOT_AGENTS,
   BOT_NEW_AGENT_PRIORITY,
@@ -28,6 +29,13 @@ const botAgentChoicesRead = bindDeferredRpcOperation(
         .looseObject({
           // A teammate's share connection is answered only `newChatAgents`.
           agents: z.array(z.string()).optional(),
+          teamModels: z.array(z.string()).optional(),
+          teamCatalog: z.array(z.object({
+            agent: z.enum(['antigravity','claude','codex']), engine: z.enum(['agy','claude','codex','qwen']),
+            family: z.string().optional(), id: z.string(), label: z.string(),
+            efforts: z.array(z.string()), defaultEffort: z.string().nullable(),
+            variants: z.record(z.string(), z.string())
+          })).max(385).optional().catch([]),
           defaultAgent: z.unknown().optional(),
           unavailable: z.record(z.string(), z.string()).optional().catch(undefined),
           newChatAgents: z
@@ -35,7 +43,7 @@ const botAgentChoicesRead = bindDeferredRpcOperation(
             .optional()
             .catch(undefined)
         })
-        .transform(({ agents, defaultAgent, unavailable, newChatAgents }): NewBotAgentChoices => {
+        .transform(({ agents, defaultAgent, unavailable, newChatAgents, teamModels, teamCatalog }): NewBotAgentChoices => {
           const newChat = newChatAgents
             ? {
                 newChatAgents: newChatAgents.map(({ agent, unavailable: reason }) => ({
@@ -55,6 +63,11 @@ const botAgentChoicesRead = bindDeferredRpcOperation(
             BOT_NEW_AGENT_PRIORITY.find((agent) => known.includes(agent))
           return {
             agents: known,
+            ...(teamModels
+              ? { teamModels: (teamCatalog ?? []).filter(
+                  (row) => known.includes(row.agent) && teamModels.includes(row.id)
+                ) }
+              : {}),
             defaultAgent: picked,
             unavailable: Object.fromEntries(
               BOT_AGENTS.flatMap((agent) =>
@@ -70,6 +83,8 @@ const botAgentChoicesRead = bindDeferredRpcOperation(
 
 export type NewBotAgentChoices = {
   agents: BotAgent[]
+  /** Present only on a Team host. Never infer a model from an unrecognized provider. */
+  teamModels?: readonly TeamBotModel[]
   /** The agent the host's own New bot picks first; an older host's is inferred the same way. */
   defaultAgent?: BotAgent
   /** The host couldn't say what New bot offers; `agents` is then every agent. */

@@ -29,6 +29,7 @@ import {
 } from '../../../../shared/execution-host/execution-host'
 import { keptSetupCatalog } from '../../../../shared/agent-launch/picker/agent-launch-kept-setup-catalog'
 import { botLaunchFromChoices, type BotLaunch } from '../../../../shared/bots/bot-launch'
+import { parseAntigravityLevelModelId } from '../../../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-antigravity'
 import {
   botDefaultPermissionBadgeLabel,
   botKeptDefaultPermission
@@ -144,9 +145,12 @@ function useBotAgentPickerEntries(
       if (previous && previous.signature === signature) {
         return previous.entry
       }
+      const catalog = keptSetupCatalog(entry.agent, entry.catalog)
+      // The paired host now returns only this agent's subscription catalog.
+      const teamCatalog = catalog
       const projected: AgentPickerEntry = {
         ...entry,
-        catalog: keptSetupCatalog(entry.agent, entry.catalog),
+        catalog: teamCatalog,
         surfaces: ['chat'],
         defaultSurface: 'chat',
         // A bot's chats take no terminal Arguments, so none may set or hide a choice here.
@@ -158,6 +162,14 @@ function useBotAgentPickerEntries(
             }
           : {}
       }
+      // Mobile saves the exact agy slug. The native desktop picker works in
+      // families, including families whose names also exist in Claude Code.
+      const saved = own && setup.launch?.model
+      const part = saved && entry.agent === 'antigravity' && document.querySelector('meta[name=team-release]')
+        ? parseAntigravityLevelModelId(saved) : null
+      const family = part && teamCatalog.origin !== 'unknown' &&
+        teamCatalog.models.some(m => m.id === part.family && m.efforts.some(e => e.value === part.level))
+        ? part : null
       const projection: Projection = {
         signature,
         entry: projected,
@@ -165,8 +177,8 @@ function useBotAgentPickerEntries(
           agent: entry.agent,
           surface: 'chat',
           choices: {
-            ...(own && setup.launch?.model ? { model: setup.launch.model } : {}),
-            options: own ? { ...setup.launch?.options } : {},
+            ...(saved ? { model: family?.family ?? saved } : {}),
+            options: own ? { ...(family ? { effort: family.level } : {}), ...setup.launch?.options } : {},
             ...(permissionMode ? { permissionMode } : {})
           }
         }
@@ -329,12 +341,21 @@ function BotAgentLaunchPickerInner({
   // A kept setup reseeds the panel's drafts from what the bot now has.
   const scope = useAgentPickerDraftScope(JSON.stringify(value))
   const onPick = useCallback<ComponentProps<typeof AgentLaunchPicker>['onPick']>(
-    (agent, draft, _entry, _surface, permissionPicked) => {
+    (agent, draft, entry, _surface, permissionPicked) => {
       if (!isBotAgent(agent)) {
         return
       }
       if (draft) {
-        onChange(botAgentSetupFromDraft(agent, draft), permissionPicked)
+        const setup = botAgentSetupFromDraft(agent, draft)
+        const level = setup.launch?.options?.effort
+        // Upstream permits an effort-only draft. Bind it to the model shown
+        // in this picker so the Team host can validate the exact pair.
+        if (level && !setup.launch?.model && document.querySelector('meta[name=team-release]')) {
+          const state = entry && agentLaunchSetupState(entry, draft)
+          const id = state?.currentModel ?? state?.models.find(model => model.isDefault)?.id
+          if (id && setup.launch) setup.launch.model = id
+        }
+        onChange(setup, permissionPicked)
       } else if (agent !== value.agent) {
         // Another agent's row: its own defaults, and the bot's permission where it offers it.
         const permissionMode = permissionOn(agent, carried)

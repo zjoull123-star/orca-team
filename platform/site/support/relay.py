@@ -14,7 +14,10 @@ def infer(data):
     if any(i.get('type','message') not in ('message','function_call','function_call_output','reasoning') for i in items):raise ValueError()
     if any(c.get('type') not in ('input_text','output_text','text') for i in items if isinstance(i.get('content'),list) for c in i['content']):raise ValueError()
     tools=[{k:t[k] for k in ('name','description','parameters','type') if k in t} for t in req.get('tools',[]) if t.get('type')=='function']
-    pay=dict(input=items,tools=tools,instructions=req.get('instructions') or '',model=MODEL,store=False,stream=True,max_output_tokens=2048,chat_template_kwargs={'enable_thinking':False})
+    # Local Qwen exposes a binary switch, not a graded reasoning budget.
+    level=(req.get('reasoning') or {}).get('effort') or 'none'
+    if level not in ('none','high'):raise ValueError('Unsupported Qwen effort')
+    pay=dict(input=items,tools=tools,instructions=req.get('instructions') or '',model=MODEL,store=False,stream=True,max_output_tokens=2048,chat_template_kwargs={'enable_thinking':level=='high'})
     c=Engine('localhost')
     try:
         signal.alarm(90)

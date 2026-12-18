@@ -98,7 +98,50 @@ export function accountDirectory({org,roster,owner,installed='/home/orca',checkL
    return {profile:hash([authority,engine,item.profile]),signed:item.signed,
      home:item.hostDefault?installed:worker.root,config:item.config,hostDefault:item.hostDefault===true}
  }
- const readonly=new Set(['accounts.list','accounts.antigravityList','accounts.hostSignInWait',
+ // Subscription statistics are admin reads. They do not occupy the chat
+ // queue. A profile change invalidates both the result and the rendered row.
+ const usageCache=new Map()
+ const revision=(ctx,engine,account)=>hash(['company-usage',ctx.prior,engine,account.profile,account.signed])
+ async function readUsage(ctx,params){
+   const {engine,refresh=false,selection}=params
+   if(Object.keys(params).some(k=>!['engine','refresh','selection'].includes(k))||
+      typeof engine!=='string'||!Object.hasOwn(targets,engine)||typeof refresh!=='boolean'||
+      (selection!==undefined&&(typeof selection!=='string'||!/^[a-f0-9]{64}$/.test(selection))))throw unavailable(422)
+   const current=await route(ctx.actor,engine)
+   if(selection!==undefined&&selection!==revision(ctx,engine,current))throw unavailable(409)
+   if(!current.signed){usageCache.delete(engine);return {available:false,reason:'login'}}
+   let entry=usageCache.get(engine)
+   if(!entry||entry.profile!==current.profile||(!entry.pending&&
+      (entry.expires<=Date.now()||(refresh&&entry.settled+5000<=Date.now())))){
+     entry={profile:current.profile,pending:true}
+     usageCache.set(engine,entry)
+     entry.promise=(async()=>{
+       const subscription=await route(ctx.actor,engine,true)
+       if(!subscription.signed||subscription.profile!==current.profile)throw unavailable(409)
+       const info=await checkLimits({engine,subscription,limitsOnly:true,messages:[],until:Date.now()+42000},
+         async()=>false,AbortSignal.timeout(42500))
+       if(info?.status!=='ok'||info.provider!==(engine==='agy'?'antigravity':engine))
+         return {available:false,reason:info?.reason==='login'?'login':'unconfirmed'}
+       const windows=[info.session,info.weekly,info.fableWeekly,info.sonnetWeekly,info.monthly,...(info.buckets??[])]
+         .filter(w=>Number.isFinite(w?.usedPercent)&&w.usedPercent>=0&&w.usedPercent<=100)
+       if(!windows.length)return {available:false,reason:'unconfirmed'}
+       return {available:true,remaining:Math.floor(100-Math.max(...windows.map(w=>w.usedPercent))),limits:info}
+     })().then(value=>{
+       entry.settled=Date.now()
+       entry.expires=entry.settled+(value.available?60000:8000)
+       entry.pending=false
+       return value
+     },err=>{
+       if(usageCache.get(engine)===entry)usageCache.delete(engine)
+       throw err
+     })
+   }
+   const usage=await entry.promise
+   const after=await route(ctx.actor,engine)
+   if(!after.signed||after.profile!==current.profile||usageCache.get(engine)!==entry)throw unavailable(409)
+   return usage
+ }
+ const readonly=new Set(['accounts.list','accounts.companyUsage','accounts.antigravityList','accounts.hostSignInWait',
    'accounts.antigravityChatSignInStatus','accounts.antigravityReadCurrent'])
  async function call(ctx,name,params,busy){
    if(ctx.actor!==owner||ctx.state?.role!=='project'||ctx.state?.actor!==owner||
@@ -109,17 +152,17 @@ export function accountDirectory({org,roster,owner,installed='/home/orca',checkL
    if(write)writing=true
    try{
      const worker=connection()
-     if(name==='accounts.companyUsage'){
-       if(Object.keys(params).join(',')!=='engine'||!Object.hasOwn(targets,params.engine))throw unavailable(422)
-       const {engine}=params
-       const item=await worker.call(authority,'internal.route',{engine,prepare:false})
-       if(!item.hostDefault||!item.signed)throw unavailable(409)
-       const subscription={profile:hash([authority,engine,item.profile]),signed:true,home:installed,hostDefault:true}
-       const info=await checkLimits({engine,subscription,limitsOnly:true,messages:[],until:Date.now()+45000},()=>false,AbortSignal.timeout(45000))
-       if(info?.verified===true&&Number.isFinite(info.remaining))return {available:true,remaining:Math.floor(info.remaining)}
-       return {available:false,reason:info?.reason==='login'?'login':info?.reason==='reserve'?'reserve':'unconfirmed'}
-     }
+     if(name==='accounts.companyUsage')return await readUsage(ctx,params)
      const result=await worker.call(subject,name,params)
+     if(name==='accounts.list'&&result.company){
+       await Promise.all(Object.keys(targets).map(async engine=>{
+         const policy=result.company[engine]
+         if(!policy||policy.mode==='off'||policy.signing)return
+         const selected=await route(ctx.actor,engine).catch(()=>null)
+         if(selected)policy.usageRevision=revision(ctx,engine,selected)
+       }))
+     }
+     if(write)usageCache.clear()
      const agy=name.startsWith('accounts.antigravityChatSignIn')
      const flow=agy?result.status?.flow??result.flow??result:result
      const flowId=flow?.flowId??params?.flowId
@@ -137,7 +180,7 @@ export function accountDirectory({org,roster,owner,installed='/home/orca',checkL
    }
  }
  return {route,call,owner,retire,close:async()=>{
-   closing=true
+   closing=true;usageCache.clear()
    if(active)await active.close()
  }}
 }

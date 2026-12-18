@@ -13,11 +13,11 @@ export async function mock(native,root){
  const contexts=new Map(),sent=[]
  const current=ctx=>!!ctx&&ctx.actor===actor&&ctx.until>Date.now()&&!ctx.channel?.destroyed
  const member=async ctx=>{if(!current(ctx))throw Error();return {scope:actor,profile:{enabled:['qwen',...Object.keys(targets)]}}}
- const queue=createQueue({member,current,execute:async({engine,messages},admit)=>{
+ const queue=createQueue({member,current,execute:async({engine,messages,model,effort},admit)=>{
    if(!await admit())return {reason:'revoked'}
-   sent.push({engine,messages})
+   sent.push({engine,messages,model,effort})
    console.log('isolated reply',engine,messages.length,messages.at(-1).content.slice(0,48))
-   return {kind:'answer',model:targets[engine],text:'Test reply · '+engine+' · '+messages.at(-1).content}
+   return {kind:'answer',model:model??targets[engine],effort,text:'Test reply · '+engine+' · '+messages.at(-1).content}
  }})
  const bridge=workspaceTools({file:root+'/ops.sqlite',current,queue,member})
  const local=createServer(s=>{
@@ -29,7 +29,8 @@ export async function mock(native,root){
     if(body.model!=='qwen4-35b-a3b-uncensored-fp8')return s.destroy()
     const text='Test reply · local · '+body.input.findLast(m=>m.role==='user').content.at(-1).text.slice(-55)
     console.log('local reply',text)
-    sent.push({engine:'qwen',local:true})
+    // A prediction can include earlier turns. Classify the active input only.
+    sent.push({engine:'qwen',local:true,model:body.model,effort:body.reasoning?.effort??null,manual:/隔离样例 \d+$/.test(text)})
     const item={type:'message',role:'assistant',id:'msg_'+randomUUID(),status:'completed',content:[{type:'output_text',text,annotations:[]}]}
     const response={id:'resp_'+randomUUID(),model:body.model,created_at:Math.floor(Date.now()/1000)}
     const frames=[

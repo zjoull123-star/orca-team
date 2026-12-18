@@ -1,7 +1,7 @@
 // Turn the official company's text-only CLI result into Responses SSE for
 // the original Codex client's normal chat journal. There is no tool output.
 import {randomUUID} from 'node:crypto'
-import {ask,errors} from './drivers.mjs'
+import {ask,errors,subscriptionModels} from './drivers.mjs'
 export async function respond(res,payload,engine) {
  const abort=new AbortController()
  res.once('close',()=>abort.abort())
@@ -14,7 +14,7 @@ export async function respond(res,payload,engine) {
  const keep=setInterval(()=>res.write(': working\n\n'),13000)
  try {
   const user=Array.isArray(payload.input)?payload.input.findLast(m=>m.role==='user'):null
-  const text=await ask(engine,user?.content??(typeof payload.input==='string'?payload.input:[]),abort.signal)
+  const text=await ask(engine,user?.content??(typeof payload.input==='string'?payload.input:[]),abort.signal,payload.model,await subscriptionModels(engine))
   if(abort.signal.aborted)return
   const at={item_id:mid,output_index:0,content_index:0}
   const item={id:mid,type:'message',role:'assistant',status:'in_progress',content:[]}

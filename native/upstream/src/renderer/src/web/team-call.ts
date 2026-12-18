@@ -8,6 +8,28 @@ const stop = (message: string) => ({
   error: { code: 'forbidden', message }
 })
 let known = new Map<string, any>()
+// The native picker publishes an optimistic agent change before the host
+// finishes switching Home. Chain edits from this picker to the exact reply
+// for this Bot. Never refetch a newer version to overwrite another device.
+const savingSetup = new Map<string, Promise<any>>()
+async function saveBot(raw: Call, p: any, opts: any, bot: any) {
+  if (!bot || bot.shareViewer) return stop('请由所有者刷新后编辑。')
+  if (
+    (p.updates.launch !== undefined || p.updates.agent !== undefined) &&
+    (p.updates.agent ?? bot.agent) === 'claude' &&
+    bot.permissionMode !== 'ask' && p.updates.permissionMode === undefined
+  ) {
+    p = { ...p, updates: { ...p.updates, permissionMode: 'ask' } }
+  }
+  if (p.updates.permissionMode !== undefined) {
+    if (p.updates.permissionMode !== 'ask') return stop('仅支持按需确认。')
+    if (!confirm('将「' + bot.name + '」永久保存为按需确认？'))
+      return stop('已取消，权限未改变。')
+  }
+  const r = await raw('bots.update', { ...p, expectedUpdatedAt: p.expectedUpdatedAt ?? bot.updatedAt }, opts)
+  if (r.ok) known.set(bot.id, r.result.bot)
+  return r
+}
 const tell = (s: string) => window.dispatchEvent(new CustomEvent('team-notice', { detail: s }))
 function note(key: string, record: any) {
   sessionStorage.setItem(key, JSON.stringify(record))
@@ -69,25 +91,32 @@ export async function teamCall(raw: Call, method: string, p: any, opts?: any) {
   if (method === 'bots.update') {
     const bot = known.get(p.botId)
     if (!bot || bot.shareViewer) return stop('请由所有者刷新后编辑。')
-    if (p.updates.permissionMode !== undefined) {
-      if (p.updates.permissionMode !== 'ask') return stop('仅支持按需确认。')
-      if (!confirm('将「' + bot.name + '」永久保存为按需确认？'))
-        return stop('已取消，权限未改变。')
+    if (p.expectedUpdatedAt !== undefined ||
+        (p.updates.agent === undefined && p.updates.launch === undefined) ||
+        !Object.keys(p.updates).every(k => k === 'launch' || k === 'agent')) {
+      return saveBot(raw, p, opts, bot)
     }
-    const r = await raw(
-      method,
-      { ...p, expectedUpdatedAt: p.expectedUpdatedAt ?? bot.updatedAt },
-      opts
-    )
-    if (r.ok) known.set(bot.id, r.result.bot)
-    return r
+    const previous = savingSetup.get(bot.id)
+    const edit = previous ? previous.then(reply => {
+      const saved = reply.ok && reply.result?.bot
+      if (saved?.id !== bot.id || !Number.isSafeInteger(saved.updatedAt) ||
+          !known.has(bot.id) || known.get(bot.id)?.shareViewer)
+        return stop('上次设置未确认，请刷新后再修改。')
+      return saveBot(raw, p, opts, saved)
+    }) : saveBot(raw, p, opts, bot)
+    savingSetup.set(bot.id, edit)
+    try {
+      return await edit
+    } finally {
+      if (savingSetup.get(bot.id) === edit) savingSetup.delete(bot.id)
+    }
   }
   const owner = await confirmBotMode(raw, method, p)
   if (owner?.denied) return stop(owner.denied)
   if (owner?.saved) {
     tell('已保存按需确认，正在提交原操作…')
     try {
-      const response = await perform(raw, method, p, opts)
+      const response = await perform(raw, method, p, opts, owner.bot)
       const accepted =
         response.ok && response.result?.ok !== false && response.result?.retried !== false
       tell(accepted ? '权限已保存，原请求已受理。' : '权限已保存，原操作未启动，请核对会话权限。')
@@ -97,7 +126,7 @@ export async function teamCall(raw: Call, method: string, p: any, opts?: any) {
       throw error
     }
   }
-  const response = await perform(raw, method, p, opts)
+  const response = await perform(raw, method, p, opts, owner?.bot)
   if (response.error?.code === 'forbidden' && owner?.checked)
     tell('当前会话未获授权，请核对 Bot 和会话权限。')
   return response
@@ -124,7 +153,7 @@ async function confirmBotMode(
   raw: Call,
   method: string,
   p: any
-): Promise<{ denied?: string; saved?: boolean; checked?: boolean } | undefined> {
+): Promise<{ denied?: string; saved?: boolean; checked?: boolean; bot?: any } | undefined> {
   const direct = botStarts.has(method)
   if (!direct && !sessionStarts.has(method)) return
   const list = await raw('bots.list')
@@ -138,7 +167,7 @@ async function confirmBotMode(
   )
   if (!b && !direct) return
   if (!b || b.shareViewer) return { denied: '请由所有者操作。' }
-  if (b.agent !== 'claude' || b.permissionMode === 'ask') return { checked: true }
+  if (b.agent !== 'claude' || b.permissionMode === 'ask') return { checked: true, bot: b }
   if (deciding.has(b.id)) return { denied: '权限变更正在确认中。' }
   deciding.add(b.id)
   try {
@@ -165,13 +194,13 @@ async function confirmBotMode(
       return { denied: '保存失败或版本冲突。' }
     }
     known.set(b.id, save.result.bot)
-    return { saved: true }
+    return { saved: true, bot: save.result.bot }
   } finally {
     deciding.delete(b.id)
   }
 }
 
-async function perform(raw: Call, method: string, p: any, opts?: any) {
+async function perform(raw: Call, method: string, p: any, opts?: any, bot?: any) {
   if (method === 'repo.defaultCreateParent')
     return { ok: true, id: crypto.randomUUID(), result: { parentPath: '/work' } }
   if (method === 'files.browseServerDir' && (!p?.path || p.path === '~' || p.path === '/'))
@@ -238,7 +267,7 @@ async function perform(raw: Call, method: string, p: any, opts?: any) {
     return stop('请求已提交，请先核对原会话。')
   }
   const worktree = method === 'worktree.create' ? p : undefined
-  const turn = await prepareTeamText(raw, method, p).catch(() => ({
+  const turn = await prepareTeamText(raw, method, p, bot).catch(() => ({
     error: '暂时无法连接工作台工具，请检查会话和网络。', cancel: undefined
   }))
   if (turn?.error) {

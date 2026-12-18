@@ -38,7 +38,7 @@ if paths != set(manifest["files"]) or not {"desktop/web-index.html", "mobile/web
     raise SystemExit("Incomplete desktop/mobile bundle")
 for name in paths:
     match(digest(web / name), manifest["files"][name], name)
-for f in ["native/upstream/out/cli/index.js", "native/account-runtime/service.cjs", "src/accounts-client.mjs",
+for f in ["native/upstream/out/cli/index.js", "native/account-runtime/service.cjs", "src/accounts-client.mjs", "src/subscription-native.cjs",
           "native/lab/program/orca/orcad/orcad-server.js", "native/lab/program/orca/orcad/orcad.js",
           "team/web03/edge/provider-links.mjs", "src/agy-guard", "team/program/services/team-api/postgres/r2-code.sql"]:
     print(digest(base / f), f)

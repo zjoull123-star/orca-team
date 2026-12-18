@@ -1,10 +1,54 @@
-import {teamSelectionAllowed} from '../../../../shared/team-models'
+import { execFile } from 'node:child_process'
+import { promisify } from 'node:util'
+import { teamBotLaunchAllowed, teamBotModels, teamCloudRows, teamSelectionAllowed, type TeamBotModel, type TeamCloudModel } from '../../../../shared/team-models'
+import type { AgentSessionModelOption } from '../../../../shared/agent-session/options/model-catalog/agent-session-model-option'
+import { readTeamAgyListing } from '../../../antigravity/antigravity-model-listing'
 import {teamExecutionAllowed} from '../../../bots/team-execution'
 import type {Bot} from '../../../../shared/bot-types'
 // Team personal distribution 1.4.310. Dispatch only in a dedicated, unshared, no-network
 // personal container. Upstream schemas, device revisions & resource ownership still apply.
 import { realpathSync } from 'node:fs'
 import type { RpcRequest } from '../core'
+
+type TeamListing = { rows: TeamBotModel[]; models: AgentSessionModelOption[] }
+const reading = new Map<string, Promise<TeamListing>>()
+const levelLabel: Record<string,string> = {none:'None', minimal:'Minimal', low:'Low', medium:'Medium', high:'High',
+  xhigh:'Extra high', max:'Max', ultra:'Ultra', persistent:'Persistent'}
+// The private account service owns caching. Deduplicate only in-flight reads
+// here, so an account switch can neither retain nor validate a stale choice.
+export async function teamListing(agent: string): Promise<TeamListing> {
+  if (process.env.ORCA_TEAM_WORKDIR !== '/work') return {rows:[],models:[]}
+  if (agent === 'antigravity') return readTeamAgyListing()
+  if (agent !== 'codex' && agent !== 'claude') return {rows:[],models:[]}
+  const current = reading.get(agent)
+  if (current) return current
+  const task = (async (): Promise<TeamListing> => {
+    let source: TeamCloudModel[] = []
+    let cloud: TeamBotModel[] = []
+    try {
+      const {stdout} = await promisify(execFile)('/server/bin/' + agent, ['--team-models'],
+        {encoding:'utf8', timeout:25500, maxBuffer:65536})
+      const data = JSON.parse(stdout)
+      cloud = teamCloudRows(agent, data)
+      source = data
+    } catch { /* A failed cloud listing must not hide installed Qwen. */ }
+    const rows = [...teamBotModels.filter(r => r.agent === agent), ...cloud]
+    const models = rows.map(r => ({
+      id:r.id, label:r.label,
+      isDefault:agent === 'codex' ? r.engine === 'qwen' : (source.find(m => m.isDefault)?.modelId ?? rows[0]?.id) === r.id,
+      ...(r.defaultEffort ? {defaultEffort:r.defaultEffort} : {}),
+      declaredDefaultEffort:r.defaultEffort,
+      efforts:r.efforts.map(value => ({value, label:levelLabel[value] ?? value}))
+    }))
+    return {models,rows}
+  })().finally(()=>reading.delete(agent))
+  reading.set(agent,task)
+  return task
+}
+export async function teamChoices(agents: readonly string[]) {
+  const sources = ['codex','claude','antigravity'].filter(a => agents.includes(a))
+  return (await Promise.all(sources.map(teamListing))).flatMap(listing => listing.rows)
+}
 export const teamMethods = new Set(
   `
 status.get pairing.registerDeviceKey runtime.clientCapabilities.update runtime.clientEvents.subscribe
@@ -56,10 +100,33 @@ function inside(path: unknown) {
   }
 }
 const agent = (a: unknown) => ['codex', 'claude', 'antigravity'].includes(String(a))
+// A typed purpose is the only seed the plain New Bot form needs. The native
+// BotCreate schema still enforces the length limit and handles the write.
+function typedPurpose(seed: unknown) {
+  return (
+    typeof seed === 'object' && seed !== null && !Array.isArray(seed) &&
+    Object.keys(seed).length === 1 && 'purpose' in seed &&
+    typeof seed.purpose === 'string' && seed.purpose.trim().length > 0
+  )
+}
+
+function teamBotSetupChange(p: any, bots: readonly Bot[], models: typeof teamBotModels) {
+  const u = p.updates
+  const bot = bots.find((b) => b.id === p.botId)
+  if (!bot || bot.updatedAt !== p.expectedUpdatedAt) return false
+  if (!Object.keys(u).every((key) => ['agent', 'launch', 'permissionMode'].includes(key)))
+    return false
+  const next = u.agent === undefined ? bot.agent : u.agent
+  if (!agent(next) || (u.permissionMode !== undefined && u.permissionMode !== 'ask')) return false
+  if (next === 'claude' && (u.permissionMode ?? bot.permissionMode) !== 'ask') return false
+  // Never carry a previous provider's launch into a different agent.
+  return u.launch === null || teamBotLaunchAllowed(next, u.launch, models)
+}
 export function teamAdmits(
   request: RpcRequest,
   repos: readonly { path: string; id: string }[],
-  bots: readonly Bot[]
+  bots: readonly Bot[],
+  models = teamBotModels
 ) {
   const { method: m } = request
   const p: any = request.params ?? {}
@@ -78,7 +145,7 @@ export function teamAdmits(
     return false
   try { if(!teamExecutionAllowed(m,p,bots))return false }catch{return false}
   if (m === 'agentSession.setOption' || m === 'agentSession.setTargetSelection')
-    return teamSelectionAllowed(m, p)
+    return teamSelectionAllowed(m, p, models)
   if (m === 'files.browseServerDir') return inside(p.path)
   if (m === 'repo.create')
     return inside(p.parentPath) && name(p.name) && ['git', 'folder'].includes(p.kind)
@@ -111,6 +178,10 @@ export function teamAdmits(
     return (
       agent(p.agent) &&
       (p.agent !== 'claude' || p.permissionMode === 'ask') &&
+      (p.seed === undefined || typedPurpose(p.seed)) &&
+      (p.launch === undefined ||
+        ((p.permissionMode === undefined || p.permissionMode === 'ask') &&
+          teamBotLaunchAllowed(p.agent, p.launch, models))) &&
       Object.keys(p).every((k) =>
         [
           'name',
@@ -119,10 +190,13 @@ export function teamAdmits(
           'avatar',
           'avatarColor',
           'avatarOutfit',
+          'seed',
           'launch'
         ].includes(k)
       )
     )
+  if (m === 'bots.update' && (p.updates?.launch !== undefined || p.updates?.agent !== undefined))
+    return Number.isSafeInteger(p.expectedUpdatedAt) && teamBotSetupChange(p, bots, models)
   if (m === 'bots.update')
     return (
       !!p.updates &&

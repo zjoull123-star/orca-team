@@ -3,6 +3,7 @@
 import { useState, type ReactNode } from 'react'
 import { RotateCcw } from 'lucide-react-native'
 import { isBotAgent, type BotAgent } from '../../../src/shared/bot-types'
+import { teamBotModelName, teamBotModel, teamEffort, teamEffortLabel, teamLaunch } from '../../../src/shared/team-models'
 import {
   botLaunchFromChoices,
   botLaunchWithPicks,
@@ -25,7 +26,7 @@ import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import type { SheetBot } from './bot-sheet-operations'
 import { botAgentLabel } from './mobile-bot-sheet-copy'
 import { useNewBotAgentChoices } from './MobileNewBotPickers'
-import { useBotModelChoices } from './use-bot-model-choices'
+import { useBotModelChoices, type BotModelChoices } from './use-bot-model-choices'
 import { PushLevels } from '../components/bottom-drawer/BottomDrawer'
 
 export function MobileBotAgentPage(props: {
@@ -36,18 +37,34 @@ export function MobileBotAgentPage(props: {
   banner: ReactNode
   onBack: { label: string; onPress: () => void }
   /** Saves the new agent; its old launch belongs to the old agent, so it goes too. */
-  onSwitch: (agent: BotAgent) => Promise<void>
+  onSwitch: (agent: BotAgent, launch?: BotLaunch) => Promise<void>
   /** Saves its model and options; null goes back to the chat defaults. */
   onLaunch: (launch: BotLaunch | null) => void
 }) {
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const { bot } = props
-  const choices = useNewBotAgentChoices(props.client)?.agents ?? null
-  const [switching, setSwitching] = useState<BotAgent | null>(null)
+  const answer = useNewBotAgentChoices(props.client)
+  const choices = answer?.agents ?? null
+  const [switching, setSwitching] = useState<{ agent: BotAgent; launch?: BotLaunch } | null>(null)
   const [picking, setPicking] = useState<'model' | 'effort' | null>(null)
   const [legacyToggled, setLegacyToggled] = useState<boolean | null>(null)
-  const modelChoices = useBotModelChoices(props.client, props.online, bot)
+  const catalog = useBotModelChoices(answer && !answer.teamModels ? props.client : null, props.online, bot)
+  const rows = answer?.teamModels
+  const current = bot.launch?.model
+    ? teamBotModel(bot.launch.model, rows, bot.agent)
+    : rows?.find((m) => m.agent === bot.agent)
+  const teamModels = rows?.map(({ id, label, agent }) => ({
+    id, label, agent, isDefault: false, efforts: []
+  }))
+  const modelChoices: BotModelChoices | null = teamModels
+    ? {
+        models: teamModels,
+        modelId: current?.id,
+        model: teamModels.find((m) => m.id === current?.id),
+        effort: undefined
+      }
+    : catalog
   const closePicking = () => {
     setPicking(null)
     setLegacyToggled(null)
@@ -61,7 +78,14 @@ export function MobileBotAgentPage(props: {
         }
       : null
   )
-  const { model, modelId, effort } = modelChoices ?? {}
+  const { model, modelId } = modelChoices ?? {}
+  const level = current ? teamEffort(current, bot.launch?.model, bot.launch?.options?.effort) : null
+  const effort = current && level
+    ? {
+        value: level,
+        option: { kind: { choices: current.efforts.map((v) => ({ value: v, label: teamEffortLabel(current, v) })) } }
+      }
+    : modelChoices?.effort
   const selectedModelId = model?.id ?? modelId ?? ''
   const currentModelIsLegacy = Boolean(
     modelChoices?.models.some((choice) => choice.id === selectedModelId && choice.isLegacy)
@@ -69,6 +93,20 @@ export function MobileBotAgentPage(props: {
   const legacyExpanded = legacyToggled ?? currentModelIsLegacy
   const pick = (optionId: 'model' | 'effort', value: string) => {
     closePicking()
+    if (rows && optionId === 'effort') {
+      if (current && current.efforts.includes(value) && level !== value)
+        props.onLaunch(teamLaunch(current, value))
+      return
+    }
+    if (rows && optionId === 'model') {
+      const selected = rows.find((row) => row.id === value)
+      if (selected && selected.agent !== bot.agent) {
+        setSwitching({ agent: selected.agent, launch: teamLaunch(selected) })
+      } else if (selected && (value !== current?.id || !bot.launch?.model)) {
+        props.onLaunch(teamLaunch(selected, selected.engine === current?.engine ? level : null))
+      }
+      return
+    }
     const pickedModel = optionId === 'model' ? value : modelId
     // With no model known, an effort is kept on its own rather than adopting a model.
     const launch = pickedModel
@@ -87,7 +125,7 @@ export function MobileBotAgentPage(props: {
             title={
               picking === 'model'
                 ? t('bots.settings.model', 'Model')
-                : t('bots.settings.effort', 'Effort')
+                : rows ? '思考强度' : t('bots.settings.effort', 'Effort')
             }
             onBack={{
               label: t('bots.settings.backToAgent', 'Back to Agent and model'),
@@ -146,7 +184,7 @@ export function MobileBotAgentPage(props: {
       )
     }
     if (switching) {
-      const agent = botAgentLabel(switching)
+      const agent = botAgentLabel(switching.agent)
       return (
         <ConfirmContent
           title={t('bots.agentSwitch.title', 'Switch {{name}} to {{agent}}?', {
@@ -170,7 +208,7 @@ export function MobileBotAgentPage(props: {
           ].join('\n')}
           confirmLabel={t('bots.agentSwitch.action', 'Switch to {{agent}}', { agent })}
           onCancel={() => setSwitching(null)}
-          onConfirm={() => void props.onSwitch(switching)}
+          onConfirm={() => void props.onSwitch(switching.agent, switching.launch)}
         />
       )
     }
@@ -197,7 +235,8 @@ export function MobileBotAgentPage(props: {
               disabled={props.disabled}
               onPress={() => {
                 if (agent !== bot.agent) {
-                  setSwitching(agent)
+                  const initial = rows?.find((row) => row.agent === agent)
+                  setSwitching({ agent, ...(initial ? { launch: teamLaunch(initial) } : {}) })
                 }
               }}
             />
@@ -214,13 +253,16 @@ export function MobileBotAgentPage(props: {
           >
             <DrillRow
               label={t('bots.settings.model', 'Model')}
-              value={model?.label ?? modelId ?? t('bots.settings.modelDefault', 'Default')}
+              value={teamModels && !current && bot.launch?.model ? '原模型不可用，请重新选择'
+                : teamModels && modelId
+                ? teamBotModelName(modelId, rows)
+                : model?.label ?? modelId ?? t('bots.settings.modelDefault', 'Default')}
               disabled={props.disabled}
               onPress={() => setPicking('model')}
             />
             {effort ? (
               <DrillRow
-                label={t('bots.settings.effort', 'Effort')}
+                label={rows ? '思考强度' : t('bots.settings.effort', 'Effort')}
                 value={
                   effort.option.kind.choices.find((choice) => choice.value === effort.value)
                     ?.label ?? effort.value

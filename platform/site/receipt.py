@@ -8,7 +8,7 @@ data=json.load(sys.stdin)
 row=data['row']
 live=m.canonical_uuid(data['live'])
 cfg=SimpleNamespace(root=site,server=server,image=image,manager=app/'services/runtime-manager',
-    tools=app/'node',storage=None,artifact_version='0.1.0+97bdd03e3878')
+    tools=app/'node',storage=None,artifact_version='0.1.0+689585053a73')
 r=Personal(cfg,{'action':'observe','row':row})
 require(r.org==org and r.binding['actor']==actor and row['actor']==actor and r.binding['space']==row['space'])
 with r.locked():

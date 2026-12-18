@@ -39,7 +39,10 @@ class LabRuntime(m.Runtime):
         ready=super().wait_until_ready(cid)
         if not self.cli(cid,'repo','list')['result']['repos']:
             self.cli(cid,'repo','add','--path','/work/sample','--kind','git')
-            assert self.docker('exec',cid,'node','/server/bin/fixture.cjs','seed').strip()=='created-resting'
+            # A phone-create scenario starts with the normal seed and creates
+            # its own Home through the UI. Other tests need the resting fixture.
+            if os.environ.get("N3_SCENARIO") != "bot-model":
+                assert self.docker('exec',cid,'node','/server/bin/fixture.cjs','seed').strip()=='created-resting'
         return ready
     def dispatch(self):
         try:

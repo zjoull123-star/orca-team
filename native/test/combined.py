@@ -10,11 +10,17 @@ body=part(site,'const sessions=new Map()', 'await safeListen(web,resolve(')
 body=body.replace("org:'tryout'","org:'lab'").replace("const host=key+'.team.test'","const host=map.get(desk)+'.team.test'")
 body=body.replace("new URL('../stage/dist/catalog.json',import.meta.url)","'../stage/dist/catalog.json'").replace("read('support/server/orcad/.version')","read('lab/program/orca/orcad/.version')")
 body=body.replace(part(body,"const parent=read(new URL('../state/parent'","const workspace="),"const parent=previous\n")
-body=body.replace("org,roster:roster.members,owner:actor","org,roster,owner:actor,directory:root+'/profiles',installed,checkLimits:async t=>{assert(t.limitsOnly && !t.messages.length);return {verified:true,remaining:76}}")
+assert body.count('workspaceTools({file:')==1
+body=body.replace('workspaceTools({file:', 'workspaceTools({discover:async(_,engine)=>engine==="agy"?publicAgyModels(read("test/agy-models.tsv")):JSON.parse(read("test/cloud-models.json"))[engine],file:')
+body=body.replace("org,roster:roster.members,owner:actor","org,roster,owner:actor,directory:root+'/profiles',installed,checkLimits:async t=>{assert(t.limitsOnly && !t.messages.length);return sampleUsage(t.engine)}")
 worker=(base/'src/account-directory.mjs').read_text().replace("from './dispatch.mjs'","from '../../src/dispatch.mjs'").replace("const base=resolve(import.meta.dirname,'..')","const base=resolve(import.meta.dirname,'../..')").replace("cwd:root,env,execArgv:[]","cwd:root,env,execArgv:[],execPath:join(base,'native/test/offline-worker')")
 (test/'offline-directory.mjs').write_text(worker)
 body=body.replace(part(body,"const registered=resolve(","const prefix="),"const registered=root+'/simulated-registry'\n")
 support=r"""
+import {personalOpen} from '../../src/personal-wake.mjs'
+// The lab provisions an empty fixture on its first open. No installed sleeping
+// workbench is attached. Keep the site's real /open checks and forwarder.
+const stopping=false,personalWake={ready:async()=>{}}
 import {join} from 'node:path'
 import {isIP} from 'node:net'
 import http from 'node:http'
@@ -31,6 +37,16 @@ import {createPanel} from '../../src/panel.mjs'
 import {teamService} from '../../src/team.mjs'
 import {targets} from '../../src/cli.mjs'
 import {workspaceTools} from '../../src/workspace.mjs'
+const sampleUsage=engine=>{
+ const at=Date.now(), period=(usedPercent,windowMinutes)=>({usedPercent,windowMinutes,resetsAt:at+windowMinutes*26000})
+ const provider=engine==='agy'?'antigravity':engine
+ const buckets=engine!=='agy'?[]:['Gemini Models','Claude and GPT models'].flatMap((group,i)=>[
+  {...period(54+i*7,10080),name:group+' · Weekly',group},
+  {...period(26+i*4,300),name:group+' · Five Hour',group}])
+ return {provider,session:engine==='codex'?null:period(24,300),weekly:engine==='agy'?buckets[2]:period(engine==='codex'?82:38,10080),monthly:null,buckets,
+    planType:engine==='codex'?'pro':engine==='claude'?'max':null,status:'ok',updatedAt:at}
+}
+import {publicAgyModels} from '../../src/agy-discovery.mjs'
 import {admitsRelease} from '../../stage/edge/local.mjs'
 import {projectText} from '../../team/program/services/access-gateway/project-text.mjs'
 import {cookie as projectCookie} from '../../team/program/services/access-gateway/portal-request.mjs'
@@ -65,14 +81,14 @@ const identify=req=>{
 const sent=[]
 const projectService=await teamService({postgres:app,org,slug:'lab',project:projectId,localSocket:root+'/never',roster,
  policy:{mode:'project-text',org,project:projectId,engines:['qwen','claude','codex','agy']},
- invoke:async({engine,messages,subscription},admit)=>{
+ invoke:async({engine,messages,subscription,model,effort},admit)=>{
   assert.ok(subscription.signed)
   assert.ok(subscription.hostDefault?subscription.home===installed:subscription.home.startsWith(root+'/profiles/'))
   assert.ok(!subscription.config||subscription.config.startsWith(subscription.home+'/'))
   if(!await admit())return {reason:'revoked'}
-  sent.push({engine,messages,system:subscription.hostDefault,selected:subscription.profile,managed:!!subscription.config})
+  sent.push({engine,model:model??targets[engine],effort,messages,system:subscription.hostDefault,selected:subscription.profile,managed:!!subscription.config})
   console.log('isolated reply',engine,messages.length)
-  return {kind:'answer',model:targets[engine],text:'Test reply · '+engine+' · '+messages.at(-1).content}
+  return {kind:'answer',model:model??targets[engine],effort,text:'Test reply · '+engine+' · '+messages.at(-1).content}
  }})
 // The project draft mount alone is substituted. Team eligibility and queue run against real PG above.
 const path=board+'/workbench/'+generation
@@ -112,4 +128,7 @@ src=src.replace("const x={bridge,","const x={bridge:harness,").replace('await br
 src=src.replace(part(src," await fill(p,'user'","}\nx.login"),""" await p.locator('form[action="/connect"] button').click()
 """)
 src=src.replace("'./revision.mjs'","'./company-flow.mjs'").replace('evidence/verified.ndjson','evidence/final.ndjson')
+src=src.replace("'./company-flow.mjs'", "(process.env.N3_SCENARIO==='bot-model'?'./bot-model-flow.mjs':'./company-flow.mjs')").replace(
+    "browser.newContext({ignoreHTTPSErrors:true,",
+    "browser.newContext({...(process.env.N3_SCENARIO==='bot-model'?{locale:i?'zh-CN':'en-US'}:{}),ignoreHTTPSErrors:true,")
 (test/'serve.mjs').write_text(src.replace('const current=p=>','const activePath=p=>'))

@@ -293,6 +293,15 @@ export function acpStructuredLaunchPart(
         fullAccess,
         ...(allowUserOverrides ? {} : { allowUserOverrides: false }),
         ...visualsPack.fields,
+        // The pinned Team text bridge can only relay an explicitly submitted
+        // message. Keep the Bot's standing instructions local. Let ACP omit
+        // unsupported metadata instead of sending the preamble as user text.
+        ...(process.env.ORCA_TEAM_WORKDIR === '/work' &&
+        spec.agent === 'antigravity' &&
+        command === '/server/bin/agy' &&
+        prefixArgs.length === 0
+          ? { sessionMetaOptional: true as const }
+          : {}),
         ...(mcpServers.length > 0 ? { mcpServers } : {}),
         orcaMcpServerNames,
         ...(tools.botId || basis.readOnly ? { botScopedMcp: true as const } : {}),

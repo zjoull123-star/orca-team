@@ -1,4 +1,5 @@
 // Company admin only. Reuse the runtime and native sign-in client state machine.
+import {companyStatistics} from './subscription-usage.mjs'
 import {HostAccountSignInRun} from '../native/upstream/src/shared/agent-accounts/host-account-sign-in-run.ts'
 import {isHostAccountSignInPage} from '../native/upstream/src/shared/agent-accounts/host-account-sign-in-types.ts'
 // Nothing about sign-in is written to Web Storage, query strings or telemetry.
@@ -105,22 +106,6 @@ function identity(kind,row,selected,detail,defaultRow=false){
  wrap.append(info);if(actions.childElementCount)wrap.append(actions)
  return wrap
 }
-function usage(kind,data,enabled){
- const box=el('div','','usage'),list=el('div','','meta')
- const values=[['5 小时',data?.session],['本周',data?.weekly],...(data?.buckets||[]).slice(0,5).map(b=>[b.name,b])]
- if(data?.status==='ok')for(const [label,w] of values){
-   if(!Number.isFinite(w?.usedPercent))continue
-   const percent=Math.min(100,Math.max(0,Math.floor(100-w.usedPercent)))
-   const meter=el('meter')
-   meter.min=0;meter.max=100;meter.value=percent;meter.setAttribute('aria-label',label+'剩余')
-   const reset=Number.isFinite(w.resetsAt)&&w.resetsAt>Date.now()?'，'+new Date(w.resetsAt).toLocaleString('zh-CN',{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'})+' 重置':''
-   list.append(el('div',label+' 剩余 '+percent+'%'+reset),meter)
- }
- if(!list.childElementCount)list.textContent=data?.status&&data.status!=='ok'?'暂时没有可确认的额度数据。':'可手动刷新当前订阅额度。'
- box.append(list)
- if(enabled)box.append(button('刷新额度',()=>refresh(kind)))
- return box
-}
 function choose(kind,mode){
  const engine=kind==='antigravity'?'agy':kind
  const disable=mode==='off'
@@ -128,22 +113,7 @@ function choose(kind,mode){
    el('p',disable?'暂停所有成员通过 '+providers[kind]+' 发起的新请求。保留已添加的账号，之后可以切换回来。':'之后的请求会通过服务器原有的 '+providers[kind]+' 登录发送。'),
    button(disable?'确认停用':'确认切换',()=>mutate('companySelect',{engine,mode},disable?'已停用，账号仍然保留。':'已选用系统默认账号。'),disable?'danger':'primary'))
 }
-function defaultUsage(engine){
- const box=el('div','','usage'),info=el('div','使用时核对订阅状态和额度。','meta')
- const check=button('刷新额度',async()=>{
-   disable(true)
-   info.textContent='正在读取额度…'
-   try{
-     const result=await rpc('companyUsage',{engine})
-     info.textContent=result.available?'当前最低剩余额度 '+result.remaining+'%':result.reason==='login'?'登录已失效，请添加账号。':
-        result.reason==='reserve'?'可用额度不足，已暂停发送。':'暂时无法确认剩余额度。'
-   }catch(e){info.textContent=message(e)}
-   finally{disable(false)}
- })
- box.append(info,check)
- return box
-}
-function section(kind,state,limits,company){
+function section(kind,state,company){
  const agy=kind==='antigravity'
  const box=el('section'),header=el('header'),logo=el('div','','logo')
  box.id=kind
@@ -168,18 +138,20 @@ function section(kind,state,limits,company){
  if(agy&&state.currentAccount&&!state.activeAccountId)box.append(button('保存当前登录',()=>mutate('antigravityAddCurrent',target,'已保存当前账号。')))
  if(policy.signing)box.append(el('p','正在登录，请在发起登录的设备上完成。','line'))
  else if(off)box.append(el('p','已停用。选择一个账号即可恢复。','line'))
- else if(inherited)box.append(defaultUsage(engine))
- else if(active||system)box.append(usage(kind,limits,true))
- else box.append(el('p','没有可用账号，请添加或切换账号。','line'))
+ else if(!inherited&&!active&&!system)box.append(el('p','没有可用账号，请添加或切换账号。','line'))
  if(!off){
    const line=el('div','','line')
-   line.append(el('div',agy?'agy · Gemini':kind==='codex'?'OpenAI · ChatGPT':'Anthropic · Claude','meta'),
+   line.append(el('div',agy?'agy · Google Antigravity':kind==='codex'?'OpenAI · ChatGPT':'Anthropic · Claude','meta'),
      button('停用服务',()=>choose(kind,'off')))
    box.append(line)
  }
  return box
 }
-async function refresh(provider=null,success=''){
+function denied(e){
+ stats.clear();roster.replaceChildren();signature='';cancel();setStatus(status,message(e),true)
+}
+const stats=companyStatistics({el,get,providers,rpc,onRefresh:()=>{if(!writing)void refresh(null,'',true)},onDenied:denied})
+async function refresh(provider=null,success='',force=false){
  const id=++last
  if(provider){disable(true);setStatus(status,'正在读取 '+providers[provider]+' 额度…')}
  try{
@@ -188,14 +160,15 @@ async function refresh(provider=null,success=''){
   if(id!==last)return
   const key=JSON.stringify([snap.claude,snap.codex,agy,...Object.keys(providers).map(k=>snap.rateLimits?.[k]),snap.company])
   if(key!==signature){
-   const sections=Object.keys(providers).map(k=>section(k,k==='antigravity'?agy:snap[k],snap.rateLimits?.[k],snap.company))
+   const sections=Object.keys(providers).map(k=>section(k,k==='antigravity'?agy:snap[k],snap.company))
    roster.replaceChildren(...sections);signature=key
   }
+  stats.update(snap,agy,force)
   roster.setAttribute('aria-busy','false')
   setStatus(status,success||(provider?'已请求更新额度。':''))
  }catch(e){
    if(id!==last)return
-   if(e.status===403){roster.replaceChildren();signature='';cancel()}
+   if(e.status===403)denied(e)
    setStatus(status,message(e),true)
    status.append(' ',button('刷新',()=>refresh()))
  }finally{if(provider)disable(false)}
@@ -283,6 +256,6 @@ async function start(kind,accountId){
  }
 }
 window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()})
-window.addEventListener('pagehide',()=>{cancel();roster.replaceChildren()})
+window.addEventListener('pagehide',()=>{++last;cancel();stats.clear();roster.replaceChildren()})
 window.addEventListener('focus',()=>{if(!dialog.open&&!writing)void refresh()})
 await refresh()

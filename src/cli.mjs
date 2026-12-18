@@ -3,14 +3,15 @@ import {spawn} from 'node:child_process'
 import {existsSync,readdirSync,readFileSync,mkdtempSync,chmodSync,rmSync,mkdirSync,writeFileSync} from 'node:fs'
 import {tmpdir,homedir} from 'node:os'
 // Based on Team edge/cli.mjs. Only named user subscriptions, launched from a private empty directory.
-export const targets=Object.freeze({claude:'claude-sonnet-5-5',codex:'gpt-6.2-sol',agy:'gemini-4-neon-high'})
+import {requireSelection,targets} from './model-selection.mjs'
+export {targets}
 const choices={
- claude:['.local/bin/claude','-p','--restricted','--safe-mode','--no-chrome','--effort','low','--permission-mode','dontAsk','--prompt-suggestions','false','--setting-sources','','--system-prompt','You are a text assistant. Reply only to the supplied conversation. No tools.','--tools','','--strict-mcp-config','--disable-slash-commands','--no-session-persistence','--model',targets.claude,'--output-format','json'],
+ claude:['.local/bin/claude','-p','--restricted','--safe-mode','--no-chrome','--permission-mode','dontAsk','--prompt-suggestions','false','--setting-sources','','--system-prompt','You are a text assistant. Reply only to the supplied conversation. No tools.','--tools','','--strict-mcp-config','--disable-slash-commands','--no-session-persistence','--output-format','json'],
  codex:['.npm-global/bin/codex','exec','--ignore-user-config','--ignore-rules','--ephemeral','--skip-git-repo-check','--sandbox','read-only','-c','model_provider="openai"','-c','analytics.enabled=false','-c','forced_login_method="chatgpt"',
  ...'shell_tool plugins hooks apps memories multi_agent browser_use computer_use image_generation code_mode_host'.split(' ').flatMap(name=>['--disable',name]),
- '-c','web_search="disabled"','-c','project_doc_max_bytes=0','-c','model_reasoning_effort="low"','-m',targets.codex,'--json','-']
+ '-c','web_search="disabled"','-c','project_doc_max_bytes=0']
 }
-choices.agy=['.local/bin/agy','--settings','{"useG1Credits":false}','--agent','team-text','--model',targets.agy,'--disable-slash-commands','--input-format','stream-json','--output-format','stream-json','--print-timeout','70s']
+choices.agy=['.local/bin/agy','--settings','{"useG1Credits":false}','--agent','team-text','--disable-slash-commands','--input-format','stream-json','--output-format','stream-json','--print-timeout','70s']
 const profile=`---
 name: team-text
 description: Team text assistant
@@ -31,11 +32,27 @@ export function validate(events){
   throw Error()
  }
 }
-export async function cli(engine,messages,signal,observe=()=>{},selection={HOME:homedir()}){
+// Only reviewed ids may become arguments. Providers use different effort
+// encodings. Keep stdin as the only source of conversation text.
+export function cliArguments(engine,pick={}) {
+ const {model,effort}=requireSelection(engine,pick.model,pick.effort,pick.listed)
+ const args=[...choices[engine]]
+ if(engine==='codex'){
+   if(effort!==null)args.push('-c','model_reasoning_effort='+JSON.stringify(effort))
+   args.push('-m',model,'--json','-')
+ }
+ else {
+   args.push('--model',model)
+   if(engine==='claude'&&effort!==null)args.push('--effort',effort)
+ }
+ return args
+}
+export async function cli(engine,messages,signal,observe=()=>{},selection={HOME:homedir()},pick={}){
  const home=selection.HOME
  signal.throwIfAborted()
  if(!Object.hasOwn(choices,engine))throw Error()
- const [bin,...args]=choices[engine]
+ const {model,effort}=requireSelection(engine,pick.model,pick.effort,pick.listed)
+ const [bin,...args]=cliArguments(engine,pick)
  const cwd=mkdtempSync((selection.TMPDIR||tmpdir())+'/orca-text-')
  chmodSync(cwd,0o700)
  const env={...selection,LANG:'C.UTF-8',PATH:'/usr/bin:/bin',TMPDIR:cwd,DISABLE_AUTOUPDATER:'1',DISABLE_TELEMETRY:'1',DISABLE_ERROR_REPORTING:'1'}
@@ -76,14 +93,14 @@ export async function cli(engine,messages,signal,observe=()=>{},selection={HOME:
   if(engine==='agy'){
     const events=output.trim().split('\n').map(line=>JSON.parse(line))
     const init=events[0]?.init, r=events.at(-1)?.result
-    observe({stage:'agy',selected:init?.model===targets.agy,profile:init?.agent==='team-text',turns:r?.num_turns,success:r?.status==='SUCCESS',eventCount:events.length})
-    if(init?.agent!=='team-text'||init.model!==targets.agy||r?.status!=='SUCCESS'||r.num_turns!==1||
+    observe({stage:'agy',selected:init?.model===model,profile:init?.agent==='team-text',turns:r?.num_turns,success:r?.status==='SUCCESS',eventCount:events.length})
+    if(init?.agent!=='team-text'||init.model!==model||r?.status!=='SUCCESS'||r.num_turns!==1||
        events.slice(1,-1).some(e=>!['user_input','agent_response'].includes(e.step_update?.step_type)))throw Error()
     text=r.response
   }else if(engine==='claude'){
     const r=JSON.parse(output)
-    observe({stage:'claude',selected:!!r.modelUsage?.[targets.claude],turns:r.num_turns,success:!r.is_error,end:r.stop_reason==='end_turn'})
-    if(r.is_error!==false||r.stop_reason!=='end_turn'||!r.modelUsage?.[targets.claude]||r.num_turns!==1)throw Error()
+    observe({stage:'claude',selected:!!r.modelUsage?.[model],turns:r.num_turns,success:!r.is_error,end:r.stop_reason==='end_turn'})
+    if(r.is_error!==false||r.stop_reason!=='end_turn'||!r.modelUsage?.[model]||r.num_turns!==1)throw Error()
     text=r.result
   }else{
     const events=output.trim().split('\n').map(line=>JSON.parse(line))
@@ -93,6 +110,6 @@ export async function cli(engine,messages,signal,observe=()=>{},selection={HOME:
     text=events.findLast(e=>e.item?.type==='agent_message'&&e.item.phase==='final_answer')?.item.text
   }
   if(typeof text!=='string'||!text.trim()||text.length>20000)throw Error()
-  return {text,model:targets[engine]}
+  return {text,model,effort}
  }finally{rmSync(cwd,{recursive:true,force:true})}
 }

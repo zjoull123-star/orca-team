@@ -4,7 +4,7 @@
 
 | 用户动作 | 服务端路径 |
 | --- | --- |
-| 从门户进入个人工作台 | `src/gbos.mjs` → `stage/edge` → 个人工作台网关和 Orcad |
+| 从门户进入个人工作台 | `src/gbos.mjs` → `src/personal-wake.mjs` → `stage/edge` → 个人工作台网关和 Orcad |
 | 从团队项目编辑、导入与发布 | `src/project.mjs` → `team/program/services/access-gateway` → `team-api/postgres` 与 `runtime-manager` |
 | 管理公司订阅 | `src/account-routes.mjs` → `src/account-directory.mjs` → `native/accounts/service.ts` |
 | 工作区发消息 | `src/workspace.mjs` 或 `src/panel.mjs` → `src/queue.mjs` → `src/dispatch.mjs` 与 `src/turn.mjs` |
@@ -24,10 +24,44 @@
 | PostgreSQL、用户卷与私有记录 | 各自备份与恢复。源码仓库不包含数据库、对话、个人仓库、项目数据或设备注册记录 |
 | 服务控制与回退 | `platform/` 和 `rollout/` 记录原部署的控制器和服务模板。`ops/` 依赖站点专用清单、运行代次和已验证的父版本 |
 
+## 个人工作台从休眠恢复
+
+从门户点击「进入个人工作台」。电脑和手机都沿用原来的登录、打开和配对流程。门户在个人工作台的 `POST /open` 处等待原实例就绪，然后向网关申请有效期为 60 秒的新票据。已登录用户同时打开时只唤醒一次，每个浏览器仍需单独通过会话检查和配对。旧报错页和旧的配对表单不会自动恢复。
+
+控制器需支持 `idle-status`、`idle-wake` 和 `idle-release`。数据库需安装按 `team.workbench_routes` 核对个人空间的 `team.workbench_idle_transition`，并仅允许工作台进程使用专用数据库角色执行。休眠回执、原容器或挂载不匹配时停止操作。唤醒会使旧票据和租约失效。控制器确认原容器和双卷后，工作进程更新并回读运行实例标识，再解除启动保护。遇到未确认的启动或配对，保留记录并核对控制器与数据库，避免直接删除记录或新建工作台。
+
+部署模板 `rollout/20-personal-wake.conf` 用于门户重启时工作台恰好处于休眠的情况。在执行 `ops/freeze` 之前，按目标机器替换占位路径，核对数据库就绪检查和 `refresh.mjs` 与基础服务一致。模板只适用于基础服务有这两条启动前命令、此前没有其他启动前覆盖的配置。启动时先核对版本，按需唤醒，再执行原有的运行实例校验。源码包中的 `ops/switch` 和 `ops/check` 会同时管理和核对这份配置与账号管理入口。休眠时长仍由原容器设置。
+
 ## 发布边界
 
 本次源码导出不安装服务、不重新启动站点、不执行账号登记。`ops/switch` 只适合已准备并核对完整绑定的站点，不能在源码目录直接运行。历史试点的首装、回退和镜像材料位于 `team/release`、`team/guest` 和 `packaging`。操作前应确认目标版本、数据备份和审批范围。跨版本回退还应检查旧程序能否识别新的订阅选择和对话上下文边界。
 
 ## 验证范围
 
-常规检查使用 [构建说明](BUILD.md) 的命令。`lab/` 仅用于合成账号和启动参数检查。`native/test`、`tests/n1`、`tests/n4`、`tests/clients` 保留相应开发阶段的浏览器与项目交接用例。其启动器依赖原隔离实验目录、临时 PostgreSQL、浏览器与工作台程序，属于专用复现材料。不要以生产目录、真实设备记录或真实账号代替模拟输入。
+常规检查使用 [构建说明](BUILD.md) 的命令。用 `node --test lab/personal-wake.test.mjs` 可在本机验证并发唤醒、拒绝条件和等待期间的退出登录，不连接运行中的工作台。`native/test`、`tests/n1`、`tests/n4`、`tests/clients` 保留相应开发阶段的浏览器与项目交接用例。其启动器依赖原隔离实验目录、临时 PostgreSQL、浏览器与工作台程序，属于专用复现材料。不要以生产目录、真实设备记录或真实账号代替模拟输入。
+
+## 公司订阅统计
+
+从门户进入「公司管理后台 → 订阅统计」。这里只显示公司当前选用账号的订阅额度，普通成员直接在工作台选择模型。统计来自服务商的账号用量，可能包含同一账号在其他客户端的消耗，不能用来推算每位成员的费用。
+
+页面使用原版 Orca 的用量窗口、分组和百分比显示规则。默认显示已用，可切换到剩余，时间按浏览器时区显示。Claude Code 从内置 `/usage` 读取，Codex 从 `account/rateLimits/read` 读取，Antigravity 从 `agy usage --json` 读取。每家独立加载，未返回的周期不会补成零。统计不发送对话，不购买或重置额度，也不改变消息发送时的额度保护。
+
+进入页面时读取统计，正常结果在同一账号下缓存一分钟。可点击「刷新统计」，五秒内的重复操作复用同一次结果。切换账号后旧读数作废。停用、未登录和读取失败会分别提示。订阅账号的添加、切换、重命名与停用功能保留在统计下方。
+
+## Bot 模型和思考强度
+
+在个人工作台打开「新建 bot」，填写名称和用途，点「模型」后选「思考强度」。手机按工作台可用的智能体分组，选择模型后自动匹配智能体。电脑端在 Bot 设置的智能体菜单中选择模型，用强度滑块调整。切换智能体需要确认，原主聊天保留在历史中。
+
+Antigravity（agy）的模型和思考强度来自公司当前选用的订阅。手机的模型列表里带有「agy ·」前缀，电脑上先选 Antigravity。原版 Orca 会将各档型号合并为一个模型，只列出订阅真正提供的档位。调度选项没有单独的强度。通过 agy 选择 Claude 模型时仍使用 agy 的订阅和对应额度，独立的 Claude Code 入口不受影响。
+
+更换订阅后重新打开模型选择器。同一订阅的成功结果最多缓存两分钟，失败结果最多缓存八秒。若旧设置中的模型已下架，需重新选择可用型号，服务不会改用其他模型发送。读取目录只执行 `agy models`，不发送消息。发送时仍须通过成员授权、当前订阅、型号、强度和额度检查，额外积分保持关闭。
+
+Claude Code 使用 `list_models` 控制请求，按解析后的实际型号去除重复别名。Codex 使用原生 app-server 的 `model/list` 分页读取，跳过隐藏型号。仅显示每个型号明确提供的思考强度。已安装的本地 Qwen4 35B 保留开关，云端订阅目录不可用时仍可选。
+
+用途写入 Bot 的 `SOUL.md`。选择模型创建时采用按需确认，Claude 会先请求确认。创建动作本身不代发开场白，进入主聊天后由本人发送第一条消息。云端文字接口只接收主动提交的文字及已授权的同模型对话，不会自动上传用途、工作区文件或其他本地指令。
+
+已有 Bot 由所有者在手机主聊天的「事项 → 设置 → 智能体和模型」里修改。只改强度会保留主聊天，同一智能体内换模型也沿用主聊天。切换云端模型后只传该模型自己的上下文。若另一台设备已修改设置，刷新后再选。模板导入、外部链接和额外的工作台权限不在本次开放范围内。
+
+动态目录复用 Orca 的 `listedModels`、`listCodexModelPages` 和 `parseAgyModelListing`。原始订阅配置留在服务器，工作台只收到型号、显示名称与档位。新增兼容型号和强度无需重新编译。`src/bot-models.json` 只保留项目文字面板的默认值和本地 Qwen。更新本地目录时，运行 `python3 -IB scripts/sync-bot-models.py` 再重建配套程序。离线核对可运行 `python3 -IB scripts/sync-bot-models.py --check`、`node native/test/bot-routing.mjs` 和 `python3 -IB native/test/agy-quota.py`。浏览器、网关、启动器和工作台适配器需一起更新或回退。
+
+在隔离构建副本的 `native` 目录可运行 `bash test/units`。在专用的空白构建副本中备好隔离运行所需的 PostgreSQL、Playwright、Chromium 和本地容器镜像，把构建产物 `upstream/out/web` 复制到 `lab/program/web`，创建空的 `evidence` 目录。执行 `bash test/isolated-prepare` 和 `python3 -IB test/combined.py`，再运行 `N3_SCENARIO=bot-model bash test/start`。场景使用独立 PostgreSQL、无网络的工作台容器、桌面和手机视口，以及合成订阅和文字回复。它不验证真实手机、订阅登录或模型服务。勿在已部署的目录运行这些步骤。

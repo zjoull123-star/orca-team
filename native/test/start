@@ -29,7 +29,7 @@ PY
 }
 trap finish_n1 EXIT
 python3 -B test/init.py "$root"
-env -i PATH=/usr/bin:/bin LANG=C.UTF-8 HOME="$root/home" TMPDIR="$root/tmp" python3 -B test/controller.py "$root" >"$root/controller.log" 2>&1 &
+env -i PATH=/usr/bin:/bin LANG=C.UTF-8 HOME="$root/home" TMPDIR="$root/tmp" N3_SCENARIO="${N3_SCENARIO:-proof}" python3 -B test/controller.py "$root" >"$root/controller.log" 2>&1 &
 controller=$!
 for ((i=0; i<100; i++)); do
   if [[ -S $root/workspace/state/native/control/controller.sock ]]; then break; fi

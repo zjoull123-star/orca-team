@@ -9,6 +9,6 @@ test -x src/agy-guard
 test -z "$(find src ops team/web03 stage native/accounts native/account-runtime -not -type d -not -type f -print -quit)"
 python3 -IB ops/check-bundle.py
 python3 -IB ops/pin-team.py verify
-(set -C; (find src ops team/web03 stage native/accounts native/account-runtime -type f -print0; printf '%s\0' state/{parent,project-root,identity.sha256,child-program,roster.json,previous,baseline,members} rollout/80-accounts.conf) | LC_ALL=C sort -z | xargs -0 sha256sum > rollout/SHA256SUMS)
+(set -C; (find src ops team/web03 stage native/accounts native/account-runtime -type f -print0; printf '%s\0' state/{parent,project-root,identity.sha256,child-program,roster.json,previous,baseline,members} rollout/{20-personal-wake,80-accounts}.conf) | LC_ALL=C sort -z | xargs -0 sha256sum > rollout/SHA256SUMS)
 sha256sum rollout/SHA256SUMS
 bash ops/preflight

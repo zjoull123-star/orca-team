@@ -1,4 +1,5 @@
-import { teamAdmits } from './team-admission'
+import { teamAdmits, teamChoices } from './team-admission'
+import { teamBotModels } from '../../../../shared/team-models'
 import { wrappedCallInPartsRequest } from './runtime-rpc-staged-replies'
 import { isDirectRuntimeLinkSocket } from './pairing/verified-device-link'
 import type { WebSocket } from 'ws'
@@ -143,8 +144,19 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcDeviceDispatch {
     // This distribution only serves personal runtime WebSockets. No relays or shares.
     const inner = wrappedCallInPartsRequest(request) ?? request
     if (!authenticatedSocket || !isDirectRuntimeLinkSocket(authenticatedSocket) ||
-        process.env.ORCA_TEAM_WORKDIR !== '/work' || inner === 'invalid' ||
-        !teamAdmits(inner, this.runtime.listRepos(), this.runtime.bots.list())) {
+        process.env.ORCA_TEAM_WORKDIR !== '/work' || inner === 'invalid') {
+      reply(JSON.stringify(this.buildError(request.id, 'forbidden', 'Unavailable on this workbench')))
+      return
+    }
+    const pick: any = inner.params
+    const requested = inner.method === 'bots.create' && pick?.launch ? pick.agent
+      : inner.method === 'bots.update' && pick?.updates?.launch
+        ? pick.updates.agent ?? this.runtime.bots.list().find(b => b.id === pick.botId)?.agent
+        : inner.method === 'agentSession.setTargetSelection' ? pick?.targetSelection?.agent : undefined
+    const models = inner.method === 'agentSession.setOption' && (pick?.key === 'model' || pick?.key === 'effort')
+      ? await teamChoices(['codex','claude','antigravity'])
+      : requested ? await teamChoices([requested]) : teamBotModels
+    if (!teamAdmits(inner, this.runtime.listRepos(), this.runtime.bots.list(), models)) {
       reply(JSON.stringify(this.buildError(request.id, 'forbidden', 'Unavailable on this workbench')))
       return
     }

@@ -6,7 +6,9 @@
 import {createHash} from 'node:crypto'
 import {createServer} from 'node:net'
 import {DatabaseSync} from 'node:sqlite'
-import {targets} from './cli.mjs'
+import {targets,modelSelection,validModelId} from './model-selection.mjs'
+import {createModelCatalog} from './agy-discovery.mjs'
+import {dispatch} from './dispatch.mjs'
 
 const sha=x=>createHash('sha256').update(x).digest('hex')
 const key=(...parts)=>sha(JSON.stringify(parts))
@@ -16,7 +18,11 @@ const cloud=k=>typeof k==='string'&&Object.hasOwn(targets,k)
 const hash=/^[a-f0-9]{64}$/
 const fail=(n=403)=>{throw Object.assign(Error('unavailable'),{status:n})}
 
-export function workspaceTools({file,queue,current,member,accounts}){
+export function workspaceTools({file,queue,current,member,accounts,discover}){
+ const read=discover??((subscription,engine)=>
+   dispatch({engine,modelsOnly:true,messages:[],until:Date.now()+23000,subscription},
+     async()=>false,AbortSignal.timeout(23500)))
+ const catalogs=new Map(Object.keys(targets).map(engine=>[engine,createModelCatalog(engine,accounts,read)]))
  const seen=new DatabaseSync(file)
  seen.exec('CREATE TABLE IF NOT EXISTS receipts(op TEXT PRIMARY KEY, until INTEGER NOT NULL) STRICT')
  const used=seen.prepare('SELECT 1 FROM receipts WHERE op=?')
@@ -52,7 +58,7 @@ export function workspaceTools({file,queue,current,member,accounts}){
    const pieces=[]
    for await(const part of req){if((size+=part.length)>27000)fail(413);pieces.push(part)}
    const doc=JSON.parse(new TextDecoder('utf8',{fatal:true}).decode(Buffer.concat(pieces)))
-   const {action,session,op,engine,text,release}=doc
+   const {action,session,op,engine,model,effort,text,release}=doc
    if(!id(session)||!id(op)||!hash.test(release)||release!==ctx.release)fail()
    const attempt=key(ctx.actor,session,op)
    if(action==='cancel'){
@@ -61,11 +67,14 @@ export function workspaceTools({file,queue,current,member,accounts}){
    }
    if(action!=='prepare'||!cloud(engine)||typeof text!=='string'||!text.trim()||text.length>4000||
       text.trim()!==text||text.includes('\0')||!text.isWellFormed()||
-      Object.keys(doc).sort().join(',')!=='action,engine,op,release,session,text')fail(422)
+      Object.keys(doc).sort().join(',')!=='action,effort,engine,model,op,release,session,text'||
+      !validModelId(engine,model))fail(422)
    const {scope,profile}=await member(ctx)
    if(closed||!current(ctx)||!profile.enabled.includes(engine)||res.destroyed)fail()
    const account=await accounts.route(ctx.actor,engine)
    if(!account.signed)fail(428)
+   const listed=await catalogs.get(engine).lookup(account.profile,model)
+   if(!listed||!modelSelection(engine,model,effort,listed))fail(422)
    if(!current(ctx)||res.destroyed)fail()
    expire()
    prune.run(Date.now())
@@ -73,16 +82,22 @@ export function workspaceTools({file,queue,current,member,accounts}){
    if(queue.busy(ctx.actor)||requests.size>=16)fail(429)
    const digest=sha(text)
    for(const open of requests.values())if(open.engine===engine&&open.digest===digest)fail(409)
-   requests.set(attempt,{ctx,engine,digest,text,scope,profile:account.profile,thread:key(scope,session,engine,account.profile),until:Math.min(ctx.until,Date.now()+45000)})
+   requests.set(attempt,{ctx,engine,model,effort,digest,text,scope,profile:account.profile,
+     thread:key(scope,session,engine,model,account.profile),until:Math.min(ctx.until,Date.now()+45000)})
    reply(204)
   }catch(e){reply([403,409,413,422,428,429,503].includes(e.status)?e.status:400)}
  }
  async function match(socket,raw){
-  const {engine,hashes}=JSON.parse(raw)
+  const list=!closed&&/^\{"list":"(agy|codex|claude)"\}\n$/.exec(raw)
+  if(list){
+   const rows=await catalogs.get(list[1]).get()
+   return !closed&&rows.length?{kind:'models',rows}:sink('model')
+  }
+  const {engine,model,hashes}=JSON.parse(raw)
   if(closed||!cloud(engine)||!Array.isArray(hashes)||!hashes.length||hashes.length>80||
      hashes.some(h=>typeof h!=='string'||!hash.test(h)))return sink('forbidden')
   expire()
-  const pairs=[...requests].filter(([,v])=>v.engine===engine&&hashes.includes(v.digest))
+  const pairs=[...requests].filter(([,v])=>v.engine===engine&&v.model===model&&hashes.includes(v.digest))
   if(pairs.length!==1)return sink('forbidden')
   const [attempt,grant]=pairs[0]
   requests.delete(attempt)
@@ -97,15 +112,20 @@ export function workspaceTools({file,queue,current,member,accounts}){
   return new Promise(resolve=>{
    let sent=false
    const finish=result=>{
-    if(!sent||!current(active)||closed||result.kind!=='answer'||result.model!==targets[engine]||
+    if(!sent||!current(active)||closed||result.kind!=='answer'||result.model!==model||result.effort!==grant.effort||
        typeof result.text!=='string'||result.text.length>20000||!result.text.trim())return resolve(sink(result.reason??'unknown'))
     const next=[...messages,{role:'assistant',content:result.text}]
     threads.delete(thread)
     if(threads.size>=96)threads.delete(threads.keys().next().value)
     threads.set(thread,{messages:next,peer:ctx.peer,until:Math.min(ctx.until,Date.now()+1800000)})
-    resolve({kind:'answer',model:targets[engine],text:result.text})
+    resolve({kind:'answer',model,effort:grant.effort,text:result.text})
    }
-   queue.submit(active,scope,attempt,1,{engine,messages,profile:grant.profile,permit(){if(sent||!current(active))fail();sent=true},finish})
+   queue.submit(active,scope,attempt,1,{engine,model,effort:grant.effort,messages,profile:grant.profile,
+     async checkModel(){
+       const row=await catalogs.get(engine).lookup(grant.profile,model)
+       return row&&modelSelection(engine,model,grant.effort,row)?row:null
+     },
+     permit(){if(sent||!current(active))fail();sent=true},finish})
   })
  }
  const server=createServer(socket=>{

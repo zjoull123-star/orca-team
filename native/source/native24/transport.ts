@@ -28,7 +28,7 @@ const reads = new Set([
 
   "rpc.readStagedReply",
 ]);
-import {teamSelectionAllowed} from 'orca-shared/team-models'
+import {teamSelectionAllowed, type TeamBotModel} from 'orca-shared/team-models'
 const writes = new Set([
   "files.writeIfUnchanged","files.write","files.createFile","git.stage","git.unstage","git.bulkStage","git.bulkUnstage",
   "terminal.send","terminal.create","terminal.resizeForClient","terminal.ackOutput","session.tabs.createTerminal",
@@ -56,9 +56,9 @@ const streams = new Set([
   "agentSession.subscribeStatus",
 ]);
 const launchFields=new Set(["agent","surface","nativeChatDefault","operationId","target","prompt","sessionOptions","chatOptions","launchSource","paneKey","sessionId","placement"])
-export function allowed(method: string, params: any) {
+export function allowed(method: string, params: any, catalog?: readonly TeamBotModel[]) {
   if (method === "agentSession.setOption" || method === "agentSession.setTargetSelection")
-    return teamSelectionAllowed(method,params)
+    return teamSelectionAllowed(method,params,catalog)
   if (method === "agent.launchReplay")
     return params?.target?.kind==="existing" && typeof params.target.worktree==="string"
       && /^id:.+/.test(params.target.worktree)

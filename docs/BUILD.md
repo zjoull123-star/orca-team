@@ -48,6 +48,6 @@ python3 -IB scripts/rebuild.py --inputs "$INPUTS" --out "$OUT" --snapshot --smok
 
 ## 跟进上游
 
-`native/upstream` 已包含适配改动，日常构建直接使用。查阅 [42 文件增量](../patches/orca-1.4.310-team.patch) 和 [各文件摘要](../build/upstream-changes.json) 可以定位原版差异。
+`native/upstream` 已包含适配改动，日常构建直接使用。查阅 [53 文件增量](../patches/orca-1.4.310-team.patch) 和 [各文件摘要](../build/upstream-changes.json) 可以定位原版差异。
 
 需要独立重放时，在仓库外的空目录解开 `kit/source/orca.tar.zst` 与 `kit/source/cli-upstream-inputs.tar.zst`，两者放在同一目录。将 `PATCH` 设为本仓库补丁的绝对路径，在解开的原版目录运行 `git apply -p2 --check "$PATCH"`，成功后再执行 `git apply -p2 "$PATCH"`。请勿在已适配的源码上重复应用。

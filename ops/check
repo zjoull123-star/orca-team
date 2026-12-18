@@ -13,6 +13,8 @@ cd "$(cat state/project-root)"
 personal=$(cat deploy/personal)
 units=$HOME/.config/systemd/user
 cmp deploy/30-projects.conf "$units/orca-r2-test-site.service.d/30-projects.conf"
+cmp "$package/rollout/20-personal-wake.conf" "$units/orca-r2-test-site.service.d/20-personal-wake.conf"
+systemctl --user show -p ExecStartPre --value orca-r2-test-site |grep -Fq "$package/src/personal-prestart.mjs"
 cmp "$package/rollout/80-accounts.conf" "$units/orca-r2-test-site.service.d/80-accounts.conf"
 cmp "$work/rollout/70-work.conf" "$units/orca-r2-test-site.service.d/70-work.conf"
 cmp "$members/rollout/60-members.conf" "$units/orca-r2-test-site.service.d/60-members.conf"

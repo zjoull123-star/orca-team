@@ -1,15 +1,16 @@
 {
   "files": {
-    "native/upstream/out/mobile-web/manifest.json": "dca6a7981068eca63382bba6e982ebfd9513b770254a7fe9a9a69b3a423af901",
-    "src/accounts-client.mjs": "b9ab4f538ee22899cd8d6bb4821de45679506de144bc84ee23bf735d7b165d6f",
+    "native/upstream/out/mobile-web/manifest.json": "58fbe08633dbe12085f5abffbae2c5f624377cdb652f9979ddeaa6036e5b204f",
+    "src/accounts-client.mjs": "39bc97a40c64cbc287a375d9e44254f8dfd71d6591dff4731edb40824e410b40",
     "src/agy-guard": "1ba6926badcafcf9ac51f8f0071390bfdebe885b4a31235742901ae65280b94c",
-    "team/web03/edge/provider-links.mjs": "813ee8c27dcd6911b358a75f3dec2c6c2341cb3fdcc1b3d63b07b585020e2391"
+    "team/web03/edge/provider-links.mjs": "813ee8c27dcd6911b358a75f3dec2c6c2341cb3fdcc1b3d63b07b585020e2391",
+    "src/subscription-native.cjs": "5ef47838a814f36651bfe70a2dab330c08f8a40edda3ae6f9bef911663e1c4be"
   },
   "format": "orca-team-source-reference-1",
-  "patch": "e832ad023fc26df58df837f07d8e9e57b6069f48d09fab90d96c46f9244c6ae8",
+  "patch": "83868a689edc546408c6e79afab44a99a919fd3cf80d04a2c0be187b7b622e14",
   "projectOverlay": "82eaf7c19a7aba3392c1b81705e5d8b702e50613bb0df1dc2a68a3e51f0b1adf",
   "projectParent": "aa369bb493b05e5429f4f402384588c4129751cf0055c9d11973328b6df8595e",
-  "server": "0.1.0+97bdd03e3878",
+  "server": "0.1.0+689585053a73",
   "trees": {
     "native/account-runtime": {
       "count": 40,
@@ -30,7 +31,7 @@
     "native/lab/program/orca": {
       "count": 333,
       "firstLevel": null,
-      "sha256": "322fe3e31793d3668b0167fe875edda2cd4c48ca68b52236a2df97cc0d02813c"
+      "sha256": "6b770a12b8aa5cca459170ec9b5cffdb29d3d3c18e3d0e987c34e743b68a9da2"
     },
     "profiles/base/program": {
       "count": 107,
@@ -46,7 +47,7 @@
     "stage/dist": {
       "count": 2063,
       "firstLevel": null,
-      "sha256": "35fffe6534e3830e22d171c3c53d4bd5a81006773d89c9ef1f7cc6a2fd40bbd6"
+      "sha256": "fb47303f64abe120aef55fd604c644b802160693a40bdb79933ea0f08d82358c"
     },
     "team/program": {
       "count": 107,
@@ -61,6 +62,6 @@
     }
   },
   "webCatalog": {
-    "0.1.0+97bdd03e3878": "0ff3c035f6c1a687adf0fd90abd02152652de973f9d289ad49e4ebcee6a1fd82"
+    "0.1.0+689585053a73": "f431f513209b3ff3f53d5e08fc9417d51afb6b4a7d17c04d87ac4fc5fd389ffb"
   }
 }

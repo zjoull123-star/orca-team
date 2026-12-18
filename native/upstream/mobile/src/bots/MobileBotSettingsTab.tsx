@@ -107,7 +107,12 @@ export function MobileBotSettingsTab(props: {
       const reply = botUpdate.interpret(
         await botUpdate.request(
           props.client,
-          { botId: bot.id, updates },
+          {
+            botId: bot.id,
+            updates,
+            ...((updates.launch !== undefined || updates.agent !== undefined) &&
+            bot.updatedAt !== undefined ? { expectedUpdatedAt: bot.updatedAt } : {})
+          },
           { failWhenDisconnected: true }
         )
       )
@@ -271,9 +276,9 @@ export function MobileBotSettingsTab(props: {
           banner={offlineBanner}
           onBack={backToSettings}
           onLaunch={(launch) => void save({ launch })}
-          onSwitch={async (agent) => {
+          onSwitch={async (agent, launch) => {
             // The Home Chat starts fresh now, not on its next message, as the desktop's switch does.
-            if ((await save({ agent, launch: null })) && props.client) {
+            if ((await save({ agent, launch: launch ?? null })) && props.client) {
               await ensureBotHomeChat(props.client, bot.id, undefined, hostUpdateLine).then(
                 ({ refusal }) => refusal && props.showToast(refusal, 3000)
               )

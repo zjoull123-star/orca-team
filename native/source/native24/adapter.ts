@@ -112,8 +112,14 @@ async function start() {
       // Refuse before dispatch so mobile can use its own worktree.create fallback.
       if(!retired && state==="connected" && method==="agent.launchReplay" && params?.target?.kind==="create-worktree")
         return {ok:false,id:crypto.randomUUID(),error:{code:"agent_launch_replay_unsupported",message:"Use worktree.create"}};
+      let catalog
+      if (!retired && state==='connected' && remote &&
+          (method==='agentSession.setOption'||method==='agentSession.setTargetSelection')) {
+        const result=await remote.call('bots.agentChoices',{})
+        if (result.ok && Array.isArray(result.result?.teamCatalog)) catalog=result.result.teamCatalog
+      }
       // Only a policy refusal before dispatch permits the stock ID fallback.
-      if(!retired && state==='connected' && !allowed(method,params))
+      if(!retired && state==='connected' && !allowed(method,params,catalog))
         return {ok:false,id:crypto.randomUUID(),error:{code:'forbidden',message:'Unavailable on this workbench'}}
       if (
         retired ||

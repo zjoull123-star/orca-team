@@ -56,9 +56,13 @@ export function createQueue({member,execute,current,accounts}){
      // Recheck after the provider limits read, before submitting any text.
      const subscription=await accounts.route(ctx.actor,job.engine,true)
      if(!subscription.signed||subscription.profile!==job.profile)return {reason:'login'}
-     const result=await execute({engine:job.engine,messages:job.messages,until,subscription},async()=>{
+     const listed=job.checkModel?await job.checkModel():undefined
+     if(job.checkModel&&!listed)return {reason:'model'}
+     const result=await execute({engine:job.engine,model:job.model,effort:job.effort,
+       ...(listed?{listed}:{}),messages:job.messages,until,subscription},async()=>{
        const selected=await accounts.route(ctx.actor,job.engine)
        if(!selected.signed||selected.profile!==job.profile)return false
+       if(job.checkModel&&!await job.checkModel())return false
        if(!await enabled()||!allowed())return false
        job.permit()
        return true

@@ -9,6 +9,7 @@ import {
   type BotNotifications
 } from '../../../src/shared/bot-types'
 import { mobilePermissionModeCopy } from './mobile-permission-mode-copy'
+import { teamBotModelName } from '../../../src/shared/team-models'
 import { botStartingPermission } from '../../../src/shared/bots/bot-access-reach'
 import { ListRow } from '../components/list/ListGroup'
 import {
@@ -176,7 +177,7 @@ export function MobileBotSettingsRoot(props: {
         <Section title={t('bots.settings.agent', 'Agent')}>
           <DrillRow
             label={t('bots.settings.agentAndModel', 'Agent and model')}
-            value={`${agent} · ${bot.launch?.model ?? t('bots.settings.chatDefault', 'your chat default')}`}
+            value={`${agent} · ${bot.launch?.model ? teamBotModelName(bot.launch.model) : t('bots.settings.chatDefault', 'your chat default')}`}
             detail
             onPress={() => props.open('agent')}
           />
