@@ -1,4 +1,8 @@
 {
+  "mobile/src/session/native-chat/composer/attachments/MobileNativeChatComposerAttachButton.tsx": {
+    "after": "8c1738d91acfac40724f95a2fdfb9e25043d5c1b4a9599a857240d198c9346c8",
+    "before": "d4f233276304937cd143f2bb397bead2d23f4783e001a55c6cc5a2957e920e2c"
+  },
   "src/cli/server/pair.ts": {
     "after": "58fd03e6dfa522ab91f98082359ef41caf18bc43d56f174594fc3a81916ddc4b",
     "before": "24e758c74833704b7b8b14df4b5a3dfdca00ba4169de84ee12b323823d3a4801"

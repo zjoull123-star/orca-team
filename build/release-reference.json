@@ -1,13 +1,13 @@
 {
   "files": {
-    "native/upstream/out/mobile-web/manifest.json": "dca6a7981068eca63382bba6e982ebfd9513b770254a7fe9a9a69b3a423af901",
+    "native/upstream/out/mobile-web/manifest.json": "c4d8c2adff758d4e3aacaa289345ca4a72d0ee0b0555a9f9ef4a5593c26f1092",
     "src/accounts-client.mjs": "39bc97a40c64cbc287a375d9e44254f8dfd71d6591dff4731edb40824e410b40",
     "src/agy-guard": "1ba6926badcafcf9ac51f8f0071390bfdebe885b4a31235742901ae65280b94c",
     "src/subscription-native.cjs": "5ef47838a814f36651bfe70a2dab330c08f8a40edda3ae6f9bef911663e1c4be",
     "team/web03/edge/provider-links.mjs": "813ee8c27dcd6911b358a75f3dec2c6c2341cb3fdcc1b3d63b07b585020e2391"
   },
   "format": "orca-team-source-reference-1",
-  "patch": "a7d3c68b4bce44456ac64e46361b36a016a491a9880284afc69d529db5807626",
+  "patch": "ce488e698f40ad03463ca48a773a3e229b54b11addc424667f4075c25bcb0394",
   "projectOverlay": "82eaf7c19a7aba3392c1b81705e5d8b702e50613bb0df1dc2a68a3e51f0b1adf",
   "projectParent": "aa369bb493b05e5429f4f402384588c4129751cf0055c9d11973328b6df8595e",
   "server": "0.1.0+46192504300e",
@@ -57,7 +57,7 @@
     "stage/dist": {
       "count": 2063,
       "firstLevel": null,
-      "sha256": "5f58af1aed5397e728efcf74d4926f2e122362e926eb77f2b664575f88844598"
+      "sha256": "30c303105224b7a18fefd479845d373db049199aab6d6d20bd5306b110af2887"
     },
     "team/program": {
       "count": 107,
@@ -72,6 +72,6 @@
     }
   },
   "webCatalog": {
-    "0.1.0+46192504300e": "fc8011f838c5540353a18eab1fe1a8979c6b0d8de1d52aae176aba6e0e3ef764"
+    "0.1.0+46192504300e": "65d3aa5cb29c29d0e670f3075d0f440261970a7b0535ada3f0caef4ef7c53671"
   }
 }
