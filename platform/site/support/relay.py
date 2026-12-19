@@ -12,7 +12,7 @@ def infer(data):
     items=req['input']
     if not isinstance(items,list) or not items: raise ValueError()
     if any(i.get('type','message') not in ('message','function_call','function_call_output','reasoning') for i in items):raise ValueError()
-    if any(c.get('type') not in ('input_text','output_text','text') for i in items if isinstance(i.get('content'),list) for c in i['content']):raise ValueError()
+    if any(c.get('type') not in ('input_text','input_image','output_text','text') for i in items if isinstance(i.get('content'),list) for c in i['content']):raise ValueError()
     tools=[{k:t[k] for k in ('name','description','parameters','type') if k in t} for t in req.get('tools',[]) if t.get('type')=='function']
     # Local Qwen exposes a binary switch, not a graded reasoning budget.
     level=(req.get('reasoning') or {}).get('effort') or 'none'
@@ -37,7 +37,7 @@ def local():
             with s.accept()[0] as conn:
                 try:
                     conn.settimeout(12)
-                    line=conn.makefile('rb').readline(1048578)
+                    line=conn.makefile('rb').readline(33554434)
                     if line.endswith(b'\n'):conn.sendall(infer(line))
                 except Exception as exc:print(type(exc).__name__,flush=True)
 if __name__=='__main__' and sys.argv[1]=='local':local()
@@ -51,7 +51,7 @@ def host(path):
                 s.connect(path)
                 with s.makefile('rb') as src:
                     while True:
-                        data=src.readline(1048620)
+                        data=src.readline(33554476)
                         if not data:break
                         if not data.endswith(b'\n') or b' ' not in data:continue
                         tag,body=data.split(b' ',1)

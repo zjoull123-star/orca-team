@@ -624,7 +624,7 @@ class Runtime:
                     "--label", f"{LABEL}.owner={self.key}", "--label", f"{LABEL}.scope={self.scope}",
                     "--cap-drop=ALL", "--security-opt=no-new-privileges",
                     f"--memory={getattr(self.config, 'container_memory', None) or '1g'}", "--cpus=1",
-                    f"--pids-limit={getattr(self.config, 'container_pids', None) or 192}", "--tmpfs", "/tmp:rw,exec,nosuid,nodev,size=192m,mode=1777",
+                    f"--pids-limit={getattr(self.config, 'container_pids', None) or 1024}", "--tmpfs", "/tmp:rw,exec,nosuid,nodev,size=192m,mode=1777",
                     "--user", f"{uid}:{os.getgid()}", "-w", self.cwd,
                     "-e", ("PATH=/agent-cli/bin:" if self.extra_mounts else "PATH=") + "/server/bin:/tools/bin:/usr/bin:/bin",
                     "-e", "HOME=/state/home",

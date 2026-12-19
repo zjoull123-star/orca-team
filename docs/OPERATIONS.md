@@ -60,6 +60,8 @@
 
 Claude Code、Codex 和 agy 都用厂商原版 CLI，可用工具、读写文件、附件、技能和 TUI 终端模式。Codex 随服务器包提供（`/server/bin/codex` → `codex-native`）。以下厂商二进制不随包提供，需要运维放置：
 
+手机端在浏览器里运行 Expo 的 Web 版本，页面通过 `native.media.*` 向宿主请求选择和读取照片、文件。原生 App 由 Expo 选择器提供这些动作；浏览器里改由团队适配层 [native24/media.ts](../native/source/native24/media.ts) 提供：用 `<input type=file>` 选文件，再交给上游的 `createNativeMediaVerbServer` 和 `MediaHandleRegistry` 处理，大小限制、分块读取和释放都沿用上游逻辑。旧版适配层拒绝全部原生动作，所以手机上点「照片」提示「添加失败」，点「文件」提示「无法附加该文件」。
+
 - `claude`、`agy`：放进站点的 `support/server/bin/`（容器内为 `/server/bin`，已在 `PATH` 上），换版本时不用重建容器。也可以放在 `support/agent-cli/bin/`，由控制器只读挂载到 `/agent-cli`，并放在 `PATH` 最前。新增这个挂载要重建容器。
 - `codex-code-mode-host`：Codex 0.178 的工具（shell、读文件）依赖它，要放在 `codex-native` 旁边。取自同版本 `@openai/codex-linux-arm64` 包的 `vendor/aarch64-unknown-linux-musl/bin/`。缺少时 Codex 会报 “shell tool failed to start”。
 
@@ -67,7 +69,7 @@ Claude Code、Codex 和 agy 都用厂商原版 CLI，可用工具、读写文件
 
 三家 CLI 默认用公司账号，成员不需要自己登录，见下文「公司账号」。
 
-本地 Qwen4 35B 不再是 Codex 的默认模型，改成可选的 `qwen` 配置档：终端里运行 `codex --profile qwen`，或在 `~/.codex/config.toml` 写 `profile = "qwen"`。请求仍经 `/link/team-model.sock` 交给宿主机，不需要外网。
+本地 Qwen4 35B 不再是 Codex 的默认模型，改成可选的 `qwen` 配置档：终端里运行 `codex --profile qwen`，或在 `~/.codex/config.toml` 写 `profile = "qwen"`。请求仍经 `/link/team-model.sock` 交给宿主机，不需要外网。这条中转接受文字和图片（`input_image`），单个请求上限 32 MiB，图片由 Qwen 直接识别，其他内容类型仍会被拒绝。
 
 ### 按需开放外网
 
@@ -103,7 +105,7 @@ Claude Code、Codex 和 agy 都用厂商原版 CLI，可用工具、读写文件
 
 之后每次唤醒或进入工作台，控制器按名单把容器接入或移出该网络，不重建容器。从名单删掉某人，下次进入时就断网。项目工作台始终不联网。不开外网时，三家云端模型、本地 Qwen、文件、Git 本地操作和终端仍可用。需要联网的功能不可用，包括 MCP 和连接器、插件与技能下载、`git push/pull` 到远端、`npm`/`pip` 安装、浏览器工具、Webhooks 和 SSH。
 
-`--container-memory` 和 `--container-pids` 可放宽默认的 1g 内存和 192 个进程，浏览器类 MCP 一般需要 2g 和 512 以上。
+`--container-memory` 和 `--container-pids` 可调整默认的 1g 内存和 1024 个进程。进程上限原为 192：一个 Codex 聊天约占 60 个进程，同时开两三个就会报 `Resource temporarily unavailable (os error 11)`，同时开三个时实测峰值约 350。测试站在 `conf/container-pids` 写入 `1024`，控制器启动时把它作为 `--container-pids` 传入。已运行的容器用 `docker update --pids-limit 1024 <容器>` 在线生效，不用重建。
 
 ### 公司账号（默认）
 

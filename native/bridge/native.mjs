@@ -17,7 +17,7 @@ const server=http.createServer({requestTimeout:30000,maxHeaderSize:16384},async(
  if(req.method!=='POST'||req.url!=='/v1/responses')return res.writeHead(404).end()
  try{
   let body='',n=0;req.setEncoding('utf8')
-  for await(const part of req){if((n+=Buffer.byteLength(part))>1048576)throw Error();body+=part}
+  for await(const part of req){if((n+=Buffer.byteLength(part))>33554432)throw Error();body+=part}
   if(!qwen.includes(JSON.parse(body).model))return res.writeHead(400).end()
   const socket=net.connect('/link/team-model.sock')
   const fail=()=>{socket.destroy();if(!res.headersSent)res.writeHead(503);res.end()}

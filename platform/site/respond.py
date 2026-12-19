@@ -4,8 +4,8 @@ import sys,os,json
 sys.path.insert(0,str(Path(__file__).resolve().parent/'support'))
 from relay import infer,MODEL
 if MODEL!='qwen4-35b-a3b-uncensored-fp8': raise SystemExit(2)
-payload=sys.stdin.buffer.read(1048577)
-if len(payload)>1048576: raise SystemExit(3)
+payload=sys.stdin.buffer.read(33554433)
+if len(payload)>33554432: raise SystemExit(3)
 try:
     from contextlib import redirect_stdout
     from io import StringIO

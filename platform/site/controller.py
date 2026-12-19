@@ -37,8 +37,8 @@ class Ask(socketserver.StreamRequestHandler):
         if (reg/'retired').exists() or not limits.acquire(False): return
         try:
             self.request.settimeout(15)
-            body=self.rfile.readline(1048577)
-            if not body.endswith(b'\n') or len(body)>1048576:return
+            body=self.rfile.readline(33554433)
+            if not body.endswith(b'\n') or len(body)>33554432:return
             start=time.monotonic()
             proc=sp.run(['/usr/bin/python3','-I','-B',base/'respond.py'],timeout=97,input=body,stdout=sp.PIPE,stderr=sp.DEVNULL)
             if proc.returncode or not proc.stdout or (reg/'retired').exists():
@@ -119,4 +119,5 @@ if __name__=='__main__':
     if (base/'support/agent-cli/bin').is_dir():sys.argv+=['--agent-clis',str(base/'support/agent-cli')]
     if (base/'conf/egress-network').is_file():
         sys.argv+=['--egress-network',(base/'conf/egress-network').read_text().strip(),'--egress-members',str(base/'conf/egress-members.json')]
+    if (base/'conf/container-pids').is_file():sys.argv+=['--container-pids',(base/'conf/container-pids').read_text().strip()]
     m.main()
