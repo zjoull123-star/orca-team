@@ -62,6 +62,8 @@ Claude Code、Codex 和 agy 都用厂商原版 CLI，可用工具、读写文件
 
 手机端在浏览器里运行 Expo 的 Web 版本，页面通过 `native.media.*` 向宿主请求选择和读取照片、文件。原生 App 由 Expo 选择器提供这些动作；浏览器里改由团队适配层 [native24/media.ts](../native/source/native24/media.ts) 提供：用 `<input type=file>` 选文件，再交给上游的 `createNativeMediaVerbServer` 和 `MediaHandleRegistry` 处理，大小限制、分块读取和释放都沿用上游逻辑。旧版适配层拒绝全部原生动作，所以手机上点「照片」提示「添加失败」，点「文件」提示「无法附加该文件」。
 
+iOS Safari 只在处理用户这一下点击的同一任务里打开文件选择器。上游的「添加到消息」面板为了适配原生 iOS（选择器不能叠在 Modal 上），会等面板关闭动画结束后才去选照片或文件，在浏览器里这时已晚了约 360 毫秒，Safari 会静默忽略，左下角按钮一直转圈。现在网页版在点「照片」「文件」时立即打开选择器，原生 App 仍按上游等面板关闭。如果用户取消、浏览器没有报告结果，或选择器根本没打开，只要页面重新获得焦点或再被点一下，1.5 秒后这次选择就按取消结束。更新 Web 版本后，已经打开的页面要刷新一次才会加载新代码。
+
 - `claude`、`agy`：放进站点的 `support/server/bin/`（容器内为 `/server/bin`，已在 `PATH` 上），换版本时不用重建容器。也可以放在 `support/agent-cli/bin/`，由控制器只读挂载到 `/agent-cli`，并放在 `PATH` 最前。新增这个挂载要重建容器。
 - `codex-code-mode-host`：Codex 0.178 的工具（shell、读文件）依赖它，要放在 `codex-native` 旁边。取自同版本 `@openai/codex-linux-arm64` 包的 `vendor/aarch64-unknown-linux-musl/bin/`。缺少时 Codex 会报 “shell tool failed to start”。
 

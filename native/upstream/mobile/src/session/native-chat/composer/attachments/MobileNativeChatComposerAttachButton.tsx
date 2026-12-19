@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { ActivityIndicator, Keyboard, Pressable } from 'react-native'
+import { ActivityIndicator, Keyboard, Platform, Pressable } from 'react-native'
 import {
   AtSign,
   Goal,
@@ -133,6 +133,15 @@ function AddToMessageSheet({
     afterCloseRef.current = action
     onClose()
   }
+  // A browser opens its file chooser only inside the tap itself (iOS Safari ignores it after
+  // the close animation), and a web sheet does not block it, so pick before closing there.
+  const pickThen = (action: () => void) =>
+    Platform.OS === 'web'
+      ? () => {
+          onClose()
+          action()
+        }
+      : closeThen(action)
   const icon = (Icon: typeof Image) => <Icon size={16} color={colors.textSecondary} />
   const planOn = planPending ?? plan?.on === true
   const setPlan = (on: boolean) => {
@@ -162,7 +171,7 @@ function AddToMessageSheet({
               key="photos"
               title={t('session.nativeChatAttachActions.photos', 'Photos')}
               leading={icon(Image)}
-              onPress={closeThen(onPhotos)}
+              onPress={pickThen(onPhotos)}
             />
           ) : null}
           {onFiles ? (
@@ -170,7 +179,7 @@ function AddToMessageSheet({
               key="files"
               title={t('session.nativeChatAttachActions.files', 'Files')}
               leading={icon(Paperclip)}
-              onPress={closeThen(onFiles)}
+              onPress={pickThen(onFiles)}
             />
           ) : null}
         </ListGroup>

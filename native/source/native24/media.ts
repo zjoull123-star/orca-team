@@ -32,6 +32,10 @@ export function browserMedia() {
   const discard = (uri: string) => void staged.delete(uri);
   const registry = new MediaHandleRegistry({ now: Date.now, discard });
 
+  // Browsers open the chooser only while the tap that asked for it is still being handled,
+  // and may not report a dismissed or never-shown chooser. Besides change and cancel, end
+  // the pick as canceled when the page is focused or tapped again and no files follow.
+  const SETTLE_MS = 1500;
   const choose = (accept: string, multiple: boolean) =>
     new Promise<{ canceled: boolean; assets?: { uri: string; mimeType: string | null; name: string }[] }>(
       (resolve, reject) => {
@@ -39,13 +43,35 @@ export function browserMedia() {
         input.type = "file";
         input.accept = accept;
         input.multiple = multiple;
-        input.hidden = true;
+        input.tabIndex = -1;
+        input.setAttribute("aria-hidden", "true");
+        input.style.cssText = "position:fixed;left:-100px;top:0;width:1px;height:1px;opacity:0";
         document.body.append(input);
-        const finish = () => input.remove();
-        input.addEventListener("cancel", () => (finish(), resolve({ canceled: true })), { once: true });
+        let done = false;
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const finish = () => {
+          done = true;
+          clearTimeout(timer);
+          window.removeEventListener("focus", later);
+          document.removeEventListener("pointerdown", later, true);
+          input.remove();
+        };
+        const cancel = () => {
+          if (done) return;
+          finish();
+          resolve({ canceled: true });
+        };
+        function later() {
+          clearTimeout(timer);
+          timer = setTimeout(cancel, SETTLE_MS);
+        }
+        input.addEventListener("cancel", cancel, { once: true });
         input.addEventListener(
           "change",
           async () => {
+            if (done) return;
+            clearTimeout(timer);
+            done = true;
             try {
               const assets = [];
               for (const file of Array.from(input.files ?? [])) {
@@ -63,6 +89,9 @@ export function browserMedia() {
           { once: true },
         );
         input.click();
+        // Listen after click(): the tap that opened the chooser must not count as a return.
+        window.addEventListener("focus", later);
+        document.addEventListener("pointerdown", later, true);
       },
     );
 

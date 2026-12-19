@@ -101,7 +101,7 @@ python3 -IB scripts/rebuild.py --inputs "$INPUTS" --out "$OUT" --snapshot --smok
 
 | 检查项 | 预期结果 |
 | --- | --- |
-| Orcad 与 Web | `0.1.0+46192504300e`、2,061 个前端文件，Web 摘要为 `fc8011f838c5540353a18eab1fe1a8979c6b0d8de1d52aae176aba6e0e3ef764` |
+| Orcad 与 Web | `0.1.0+46192504300e`、2,061 个前端文件，Web 摘要为 `65d3aa5cb29c29d0e670f3075d0f440261970a7b0535ada3f0caef4ef7c53671` |
 | 目录摘要 | 8 组 `Matched`，包括完整 CLI 的 527 个文件和门户 `src` 的 32 个文件 |
 | `--smoke` | 普通成员管理权限被拒绝、切换账号后过期读数被丢弃、Claude 和 Codex 模拟回复成功、agy 仅查询用量 |
 | 最后一行 | `Build complete. No deployment or provider calls.` |

@@ -10,8 +10,9 @@
 | 三家原生 CLI 使用公司管理后台账号 | 已上线，凭据只在宿主机 | PR #1 `d37940ca`、PR #4 `425e2edd` |
 | 成员外网与防火墙 | 已上线，按成员开放 | PR #2 `ef2d98ef` |
 | 宿主机代理端口（成员外网代理） | 已上线，`172.30.250.1:3128` | PR #3 `28ef6a33`、PR #4 `425e2edd` |
-| 手机和电脑添加照片、文件（工作区聊天和 Bot） | 已上线 | 本 PR（附件修复） |
-| 成员容器进程上限 192 → 1024 | 已上线 | 本 PR（附件修复） |
+| 手机和电脑添加照片、文件（工作区聊天和 Bot） | 已上线 | PR #6 `5ca675be` |
+| 成员容器进程上限 192 → 1024 | 已上线 | PR #6 `5ca675be` |
+| iPhone Safari 点照片/文件后一直转圈 | 已修复 | PR #7 |
 | 本人门户登录、后台切换账号、agy 重新登录 | **待负责人操作** | — |
 
 ## 1. 原版功能
@@ -60,7 +61,7 @@
 | 项目 | 值 |
 | --- | --- |
 | Orcad | `0.1.0+46192504300e` |
-| Web 摘要 | `fc8011f838c5540353a18eab1fe1a8979c6b0d8de1d52aae176aba6e0e3ef764`（[发布参考清单](../build/release-reference.json)），放在原目录 `stage/dist-company-9ee6c89cb8ec` 下 |
+| Web 摘要 | `65d3aa5cb29c29d0e670f3075d0f440261970a7b0535ada3f0caef4ef7c53671`（[发布参考清单](../build/release-reference.json)），放在原目录 `stage/dist-company-9ee6c89cb8ec` 下 |
 | 切换包 | `/home/ericesan/.ot-company.0mX1839p`（`ops/switch`，当前为 next） |
 | 门户代码 | `~/.ot-accounts.BSBDjPbb/src-company-9ee6c89cb8ec` |
 | 站点 | `~/.ot28-jCiXfb55`，成员容器 `e0e8e9be318d`（未重建） |
@@ -72,11 +73,13 @@
 - `personal-start.sh`（代理变量）。它的哈希固定值已按原校验链同步更新：`SHA256.json` → `controller.py` → `checks/site.sha256` → 切换包 `rollout/SHA256SUMS`。三个 preflight 都通过。
 - 门户的 `selection.mjs`（agy 文件存储）。
 
-同日附件修复（本 PR）又就地更新了下列内容，校验链同上，三个 preflight 和 `ops/verify.py next` 都通过：
+同日附件修复（PR #6）又就地更新了下列内容，校验链同上，三个 preflight 和 `ops/verify.py next` 都通过：
 
 - **Web 版本**：`9ee6c89c…` 换成 `fc8011f8…`。手机端能选照片和文件，电脑端顶栏改为「Orca Team」，去掉了「云端仅支持文字对话」的过时提示。之后重启了 `orca-r2-test-site`。
 - **进程上限**：`personal-local.py` 默认值 1024，新增 `conf/container-pids`（1024），`controller.py` 读取它。`docker update --pids-limit 1024 e0e8e9be318d` 已在线生效，容器没有重建。
 - **Qwen 中转**：`support/relay.py`、`respond.py`、`controller.py` 和 `support/server/bin/native.mjs` 接受图片，请求上限从 1 MiB 提到 32 MiB。之前 Bot 收到照片时，中转会以退出码 6 拒绝，报 503。之后重启了 `orca-r2-test-engine`。
+
+随后 iPhone Safari 修复（PR #7）把 Web 版本 `fc8011f8…` 换成 `65d3aa5c…`，只改了手机端包，之后重启了 `orca-r2-test-site`。已经打开的页面要刷新一次。
 
 ## 6. 回退方法
 
@@ -88,10 +91,11 @@
 | 恢复旧启动脚本和固定值 | 把 `.ot-company.0mX1839p/rollback/egress-proxy-before/` 下的文件按绝对路径拷回，运行 `ops/preflight`，再重启 `orca-r2-test-engine`。 |
 | 撤销 agy 文件存储修复 | 把 `.ot-company.0mX1839p/rollback/agy-file-store-before/` 下的 `selection.mjs` 和 `rollout/SHA256SUMS` 按绝对路径拷回。 |
 | 完全关闭外网 | 删掉 `conf/egress-network` 和 `conf/egress-members.json`，重启 `orca-r2-test-engine`，然后 `sudo systemctl disable --now orca-team-egress-firewall`。 |
+| 撤销 iPhone Safari 修复 | 删掉 `stage/dist-company-9ee6c89cb8ec/65d3aa5c…`，把 `.ot-company.0mX1839p/rollback/web-before-ios/` 下的 `fc8011f8…` 目录和 `catalog.json` 移回 `stage/dist-company-9ee6c89cb8ec/`，`SHA256SUMS` 拷回 `rollout/`，运行 `ops/preflight`，再重启 `orca-r2-test-site`。要继续撤销到更早版本，先做这一步。 |
 | 撤销附件修复的 Web 版本 | 删掉 `stage/dist-company-9ee6c89cb8ec/fc8011f8…`，把 `.ot-company.0mX1839p/rollback/web-before/` 下的 `9ee6c89c…` 目录和 `catalog.json` 移回 `stage/dist-company-9ee6c89cb8ec/`，`SHA256SUMS` 拷回 `rollout/`，运行 `ops/preflight`，再重启 `orca-r2-test-site`。 |
 | 撤销 Qwen 图片中转 | 把 `.ot-company.0mX1839p/rollback/image-before/` 下的文件按绝对路径拷回，运行 `ops/preflight`，再重启 `orca-r2-test-engine`。 |
 | 进程上限退回 192 | 把 `.ot-company.0mX1839p/rollback/pids-before/` 下的文件按绝对路径拷回，删掉 `conf/container-pids`，执行 `docker update --pids-limit 192 e0e8e9be318d`，运行 `ops/preflight`，再重启 `orca-r2-test-engine`。这三项改过同一组校验文件（`checks/site.sha256`、`rollout/SHA256SUMS` 等），备份按上线顺序（进程上限 → Qwen 图片中转 → Web 版本）各存一份上线前的状态。全部撤销时按相反顺序依次执行：Web 版本 → Qwen 图片中转 → 进程上限。单独撤销较早的一项会让较晚一项的校验失败。 |
-| 仓库 | 按需 revert 附件修复 PR、PR #4 `425e2edd`、#3 `28ef6a33`、#2 `ef2d98ef`。 |
+| 仓库 | 按需 revert PR #7、PR #6 `5ca675be`、PR #4 `425e2edd`、#3 `28ef6a33`、#2 `ef2d98ef`。 |
 
 ## 7. 待负责人确认
 
