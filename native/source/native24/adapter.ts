@@ -3,6 +3,7 @@ import {createMobileStructuredAgentSession} from "mobile-src/session/native-chat
 import {mountDesk} from "./desk";
 import {blank} from "./places";
 import { watch } from "./transport";
+import { browserMedia, MEDIA_GRANTS } from "./media";
 
 import { previewReply, previewStream } from "./preview-data";
 import { createBridgeHost } from "mobile-src/mobile-web-shell/host-bridge/bridge-host";
@@ -43,6 +44,7 @@ async function start() {
   const subscriptions = new Set<() => void>();
   let stop = () => {};
   let host: ReturnType<typeof createBridgeHost> | undefined;
+  const media = browserMedia();
   const interrupted = new Set<string>();
   function retire() {
     if (retired) return;
@@ -52,6 +54,7 @@ async function start() {
     for (const cancel of subscriptions) cancel();
     subscriptions.clear();
     host?.dispose();
+    media.dispose();
     closeActiveRuntimeClients();
   }
   let last = remote ? Date.now() : null;
@@ -206,7 +209,7 @@ async function start() {
     sessionId: crypto.randomUUID(),
     route: resumeRoute(),
     pageRoutes: ROUTES.map((r) => r.pathname),
-    routeGrants: ["storage", "navigate"],
+    routeGrants: ["storage", "navigate", ...MEDIA_GRANTS],
     ownsHostArea: true,
     sessionEstablished: false,
     host: {
@@ -220,7 +223,8 @@ async function start() {
     readStorage: () => ({ storage: {}, storageOversize: [] }),
     onStorageWrite: noop,
     onNavigate: unavailable,
-    serveNativeVerb: () => Promise.reject(Error("Unsupported")),
+    serveNativeVerb: (verb, params) =>
+      verb.startsWith("native.media.") ? media.serve(verb, params) : Promise.reject(Error("Unsupported")),
     onExternalLink: unavailable,
     onHaptic: noop,
     onNavigateBack: () => "nothing-to-pop",

@@ -105,8 +105,7 @@ void initWebDeviceKeySupport()
   .catch((error: unknown) => console.warn('[web] Device key probe failed', error))
   .then(async () => {
     await connect()
-    label.textContent='Orca Team · 云端仅支持文字对话'
-    label.title='点 ＋ 新建聊天，或在输入框下方切换模型。云端工具不直接读写工作区文件。'
+    label.textContent='Orca Team'
 
     ReactDOM.createRoot(document.getElementById('root') as HTMLElement).render(
       <I18nProvider>

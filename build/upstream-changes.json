@@ -80,7 +80,7 @@
     "before": "adc6ae0ebfbd9e7fa91b4b513a7a16e36cc289893989ed07c402b80d2db77a9a"
   },
   "src/renderer/src/web/main.tsx": {
-    "after": "1a85a4cc040db510758ca3e1248b6f2f9938785b185019eb44a8fe5d2ec2646d",
+    "after": "a9d51d22c5cfbda70a36580aa86700792be2ddaa9de88cd7634548b6e82348f2",
     "before": "167061c3de056cd98d7d8954d8f722d3e6a61259136016088d48c84e76122b6b"
   },
   "src/renderer/src/web/preload-api/workspaces/web-workspace-session-api.ts": {

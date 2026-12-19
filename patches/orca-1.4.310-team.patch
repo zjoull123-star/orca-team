@@ -799,7 +799,7 @@ index 77e98b6..4d34e9e 100644
        ) : wslHostDistro ? (
          // A WSL host's orcad has no account services; this desktop owns its distro's accounts.
 diff --git a/a/src/renderer/src/web/main.tsx b/b/src/renderer/src/web/main.tsx
-index 6e8b096..a64d7e9 100644
+index 6e8b096..d3ff9d5 100644
 --- a/a/src/renderer/src/web/main.tsx
 +++ b/b/src/renderer/src/web/main.tsx
 @@ -4,7 +4,7 @@ import { Suspense, useMemo, useState } from 'react'
@@ -856,15 +856,14 @@ index 6e8b096..a64d7e9 100644
  
    installWebPreloadApi()
    return (
-@@ -111,13 +103,17 @@ function WebRootBoundary(): React.JSX.Element {
+@@ -111,13 +103,16 @@ function WebRootBoundary(): React.JSX.Element {
  // Why await: where a new pairing may be stored depends on what this browser can keep secret.
  void initWebDeviceKeySupport()
    .catch((error: unknown) => console.warn('[web] Device key probe failed', error))
 -  .finally(() => {
 +  .then(async () => {
 +    await connect()
-+    label.textContent='Orca Team · 云端仅支持文字对话'
-+    label.title='点 ＋ 新建聊天，或在输入框下方切换模型。云端工具不直接读写工作区文件。'
++    label.textContent='Orca Team'
 +
      ReactDOM.createRoot(document.getElementById('root') as HTMLElement).render(
        <I18nProvider>

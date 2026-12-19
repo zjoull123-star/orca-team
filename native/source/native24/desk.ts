@@ -90,7 +90,7 @@ export function mountDesk(bar:HTMLElement,getClient:()=>any,remote:any,go:(href:
      const {settings,detectedAgents}=await loadMobileAgentLaunchContext({client:guarded,worktreeId,hostRefusesOtherRuntime:hostRefusesOtherRuntimeWorkspace(caps)})
      const options=newTabAgentOptionsFrom(settings,detectedAgents)
      if(!current()||busy||!history.isConnected)return
-     note.textContent="Codex 可选本地和云端模型。云端仅发送你输入的文字和本模型的近期对话。"
+     note.textContent="Codex 可选本地和云端模型。"
      for(const {agent,label} of options){
        if(!["codex","claude","antigravity"].includes(agent))continue
        const support=await guarded.sendRequest("agentSession.createSupport",{worktree:"id:"+worktreeId,agent},undefined)

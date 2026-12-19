@@ -27,3 +27,9 @@ for level in (None,'none','high','medium'):
         assert level=='medium'
 assert calls==[False,False,True]
 print('PASS local Qwen default, disabled, enabled and unsupported effort')
+image={'input':[{'role':'user','content':[{'type':'input_text','text':'Read'},{'type':'input_image','image_url':'data:image/jpeg;base64,AA=='}]}]}
+assert infer(json.dumps(image))==b'response.completed'
+try:
+    infer(json.dumps({'input':[{'role':'user','content':[{'type':'input_audio','data':'AA=='}]}]}));raise AssertionError('audio accepted')
+except ValueError:pass
+print('PASS local Qwen receives photos, other content types still refused')
